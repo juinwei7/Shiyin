@@ -92,7 +92,7 @@ public sealed class RecorderTests : IDisposable
     public async Task MicPausedAtStartSetting()
     {
         var settings = AppSettings.InMemory(new Dictionary<string, string>
-            { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO", ["micPausedAtStart"] = "YES" });
+            { ["liveTranscription"] = "NO", ["micPausedAtStart"] = "YES" });
         var recorder = Make(settings);
         Recorder.Result? result = null;
         recorder.Finished += r => result = r;
@@ -122,7 +122,7 @@ public sealed class RecorderTests : IDisposable
     public async Task MicPausedAtStartCoversFirstSamples()
     {
         var settings = AppSettings.InMemory(new Dictionary<string, string>
-            { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO", ["micPausedAtStart"] = "YES" });
+            { ["liveTranscription"] = "NO", ["micPausedAtStart"] = "YES" });
         var both = MakeBoth(settings, new EagerSource(), new EagerSource());
         Recorder.Result? result = null;
         both.Finished += r => result = r;
@@ -179,7 +179,7 @@ public sealed class RecorderTests : IDisposable
     public async Task SimulatedRecordingWritesBothChannelsAndLiveTranscript()
     {
         var lives = new List<FakeLive>();
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), lives);
+        var recorder = Make(AppSettings.InMemory(), lives);
         var finals = new List<string>();
         Recorder.Result? result = null;
         var liveDone = new TaskCompletionSource<double>();
@@ -212,7 +212,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task LastSentenceFinishedAfterStopIsKept()
     {
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" });
+        var settings = AppSettings.InMemory();
         var recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => new FakeLive { Tail = "最後一句" }, null, _ => 50_000_000_000));
         var finals = new List<(long Id, string Text)>();
         var done = new TaskCompletionSource<int>();
@@ -234,7 +234,7 @@ public sealed class RecorderTests : IDisposable
         var lives = new List<FakeLive>();
         FakeLive Last() { lock (lives) return lives[^1]; }
         int Count() { lock (lives) return lives.Count; }
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), lives);
+        var recorder = Make(AppSettings.InMemory(), lives);
         recorder.StartSimulated(10, Wav(60), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
         await Eventually(() => recorder.LiveActive && recorder.LiveLines.Count >= 1);
         var before = recorder.LiveLines.Count;
@@ -265,7 +265,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task LiveAskSendsOnlyFinishedLines()
     {
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), []);
+        var recorder = Make(AppSettings.InMemory(), []);
         Assert.False(recorder.HasLiveLines);
         recorder.StartSimulated(8, Wav(12), 8, both: false, MeetingLanguage.Zh, new WavDecoder());
         await Eventually(() => recorder.LiveLines.Count >= 2 && recorder.VolatileText.Length > 0);
@@ -291,7 +291,7 @@ public sealed class RecorderTests : IDisposable
         // 以前會互等到永遠（win-v5.5.2 的 CI 在 x64 卡了兩次，整個測試程序沒有輸出）。
         // 逐字稿每次收音拖 95 毫秒（寫檔的週期是 100 毫秒），停止時幾乎一定正好在交音訊；整段放在背景跑、給 60 秒，
         // 再壞掉時是這個測試失敗，不是整個測試程序卡住
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" });
+        var settings = AppSettings.InMemory();
         await Task.Run(async () =>
         {
             for (var round = 0; round < 5; round++)
@@ -397,7 +397,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task PauseDropsAudio()
     {
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         Recorder.Result? result = null;
         recorder.Finished += r => result = r;
         recorder.StartSimulated(1, Wav(6), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
@@ -423,7 +423,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task MicPauseWritesSilenceOnMicChannelOnly()
     {
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         Recorder.Result? result = null;
         recorder.Finished += r => result = r;
         // 兩聲道是同一個音檔（同 Mac 的 record-sim）：沒暫停的地方兩邊一樣
@@ -493,7 +493,7 @@ public sealed class RecorderTests : IDisposable
 
     static AppSettings Quiet(Dictionary<string, string>? extra = null)
     {
-        var values = new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" };
+        var values = new Dictionary<string, string> { ["liveTranscription"] = "NO" };
         foreach (var (k, v) in extra ?? []) values[k] = v;
         return AppSettings.InMemory(values);
     }
@@ -559,7 +559,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task WatchdogWarnsWhenSourceStalls()
     {
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         recorder.StartSimulated(4, Wav(20), 1, both: false, MeetingLanguage.Zh, new WavDecoder());
         await Eventually(() => recorder.Elapsed > 0.3);
         recorder.SimulateStall(0, 4.5);
@@ -782,7 +782,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task WarnsAboutDiskAndPermission()
     {
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" });
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" });
         var low = Make(settings, available: 500_000_000);
         low.StartSimulated(5, Wav(2), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
         Assert.Contains("500 MB", low.FailureMessage);
@@ -844,7 +844,7 @@ public sealed class RecorderTests : IDisposable
     public async Task IdlePromptsThenStopsWithoutSpeech()
     {
         // 忘了停止錄音（R48.1、R48.2、M§35）：沒有即時逐字稿時看聲音；4 秒提醒、8 秒自動停止（正式是 15、30 分鐘）
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         recorder.IdleRemindSeconds = 4;
         recorder.IdleStopSeconds = 8;
         var prompts = 0;
@@ -865,7 +865,7 @@ public sealed class RecorderTests : IDisposable
     public async Task StopTimerCountsDownThenStopsEvenWhilePaused()
     {
         // 定時停止（R110、M§84）：跟著時鐘走；時間到先倒數（R110.3），倒數完才停，暫停中也停；停止就取消，下一場沒有定時
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         recorder.StopCountdownSeconds = 1.5;
         Recorder.Result? result = null;
         var due = 0;
@@ -901,7 +901,7 @@ public sealed class RecorderTests : IDisposable
     public async Task ContinueDuringStopTimerCountdownKeepsRecording()
     {
         // 倒數中按「繼續錄」（R110.3）：定時取消、照常錄下去，倒數過了也不停
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         recorder.StopCountdownSeconds = 1;
         recorder.StartSimulated(11, Wav(30), 1, both: false, MeetingLanguage.Zh, new WavDecoder());
         recorder.SetStopTimer(DateTime.Now.AddSeconds(0.3));
@@ -924,7 +924,7 @@ public sealed class RecorderTests : IDisposable
     [Fact]
     public async Task ContinueAfterIdleRestartsTheTimer()
     {
-        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" }));
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" }));
         recorder.IdleRemindSeconds = 3;
         recorder.IdleStopSeconds = 60;
         recorder.StartSimulated(6, SpeechThenQuiet(1, 30), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
@@ -939,7 +939,7 @@ public sealed class RecorderTests : IDisposable
     public async Task IdleOffOrSpeechNeverPrompts()
     {
         // 設定關掉：不提醒、不停止
-        var off = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO", ["idleStop"] = "NO" }));
+        var off = Make(AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["idleStop"] = "NO" }));
         off.IdleRemindSeconds = 2;
         off.IdleStopSeconds = 4;
         off.StartSimulated(7, SpeechThenQuiet(1, 40), 8, both: false, MeetingLanguage.Zh, new WavDecoder());
@@ -948,7 +948,7 @@ public sealed class RecorderTests : IDisposable
         Assert.True(off.IsRecording);
         off.Stop();
         // 即時逐字稿一直有新的字（FakeLive 每秒一句）：打字之類的聲音沒有也算有人說話，不提醒
-        var talking = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), []);
+        var talking = Make(AppSettings.InMemory(), []);
         talking.IdleRemindSeconds = 3;
         talking.IdleStopSeconds = 6;
         talking.StartSimulated(8, SpeechThenQuiet(0, 40), 4, both: false, MeetingLanguage.Zh, new WavDecoder());

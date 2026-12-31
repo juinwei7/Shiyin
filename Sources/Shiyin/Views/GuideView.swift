@@ -66,7 +66,7 @@ struct GuideView: View {
             // 錄音中的截圖、翻譯、字幕、暫停麥克風（R109、R132、R116）
             GuideSection(title: MeetingLanguage.ui(zh: "錄音中", en: "While Recording")) {
                 GuideBullet(String(localized: "按「截圖」（⇧⌘S，在其他 app 裡按 ⌃⌥⌘S）截下游標所在的螢幕，例如正在分享的簡報；畫面會夾在逐字稿裡，整理時一起參考。也可以把圖片拖進錄音畫面。"))
-                GuideBullet(String(localized: "英文、日文、韓文會議時，用即時逐字稿上方的「翻譯」選單翻成中文：翻譯在上、原文在上或只看翻譯，還沒說完的那一句也會先翻。用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來。第一次錄外語會議時拾音會問你要不要翻；錄音按鈕旁箭頭的選單、設定 → 轉錄的「翻譯」也可以開關。"))
+                GuideBullet(String(localized: "英文、日文、韓文會議時，用即時逐字稿上方的「翻譯」選單翻成中文：翻譯在上、原文在上或只看翻譯，還沒說完的那一句也會先翻。用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來。第一次錄外語會議時拾音會問你要不要翻；錄音按鈕旁箭頭的選單也可以開關。"))
                 GuideBullet(String(localized: "按錄音畫面的「字幕」（⌃⌥⌘T）打開浮動的字幕視窗，顯示最新幾句（或翻譯）。全螢幕開 Zoom、Meet 時也看得到，可以拖、拉大小，滑過時可以調字的大小；分享畫面時別人看不到。"))
                 GuideBullet(String(localized: "錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、⇧⌘M 或在其他 app 裡按 ⌃⌥⌘M，只暫停拾音的麥克風，電腦聲音照錄；暫停中選單列是斜線的麥克風，逐字稿會標出暫停的時段。"))
             }
@@ -85,7 +85,7 @@ struct GuideView: View {
                 // 人物頁（design §60、R85）
                 GuideBullet(String(localized: "側欄上方切到「人物」，可以看拾音認識的每個人：一起開過哪些會議、每場說了多久、負責哪些待辦（點了就打開那場會議、從那裡播放）。人物頁的名字下面可以重新命名、把被記成兩個名字的同一個人合併，或移除這個人；側欄的人按右鍵或滑過時右邊的「⋯」也一樣。"))
                 // 我的聲音（design §56、R80.6）
-                GuideBullet(String(localized: "到「設定 → 說話者 → 我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。"))
+                GuideBullet(String(localized: "到「設定 → 轉錄」的「我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。"))
                 // 聲紋不被帶歪（design §104、R130）
                 GuideBullet(String(localized: "幫說話者取名時，「用這段聲音認得他」預設是勾的，之後的會議會自動認出他；這位說話者其實混了別人、或收音很差時取消勾選，名字照改、但不記這段聲音。人物頁的「會議」裡，拿來認他的那幾場後面有聲音圖示，按右鍵（或「⋯」）可以「不要用這場的聲音認他」或改回來。"))
                 // 待辦加進提醒事項（design §52、R76.8）
@@ -94,7 +94,7 @@ struct GuideView: View {
                 GuideBullet(String(localized: "錄音中螢幕上方正中間會出現錄音島（有瀏海的 Mac 接在瀏海兩側），顯示錄了多久、音量和收音提醒；滑鼠移上去可以暫停、標記重點、停止並轉錄，不用切回拾音。全螢幕開會、換桌面都看得到，分享畫面時對方看不到。不想要的話到「設定 → 錄音」關掉「在螢幕上方顯示錄音島」。"))
                 // 系統的即時動態（design §57.5、R81.13.6）
                 if LiveActivitySupport.isAvailable {
-                    GuideBullet(String(localized: "macOS 27.3 以上，錄音中的時間和按鈕改在系統的即時動態（有動態島的 Mac 在動態島，其他 Mac 在選單列）：點開就能暫停、標記重點、打開拾音、停止並轉錄，錄音島只在提醒、偵測會議時出現。想照舊用錄音島，到「設定 → 錄音」關掉「用系統的即時動態顯示錄音」。"))
+                    GuideBullet(String(localized: "macOS 27.3 以上，錄音中的時間和按鈕改在系統的即時動態（有動態島的 Mac 在動態島，其他 Mac 在選單列）：點開就能暫停、標記重點、打開拾音、停止並轉錄，錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的即時動態；打開「設定 → 一般」的「分享畫面時藏起拾音的視窗」就改用錄音島，對方看不到。"))
                 }
                 GuideBullet(String(localized: "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音（打開錄音島時提醒出現在島上）；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒」。"))
                 // 定時停止（design §84、R110）
@@ -122,11 +122,11 @@ struct GuideView: View {
 
             GuideSection(title: String(localized: "設定（⌘,）")) {
                 GuideBullet(String(localized: "「整理工具」：選 Claude、Codex、Antigravity（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。"))
-                GuideBullet(String(localized: "「錄音」「轉錄」：錄音來源和麥克風、線上會議的提醒和快捷鍵；會議語言、正式轉錄的引擎、要不要即時逐字稿和說話者辨識（轉錄模型在「模型與空間」下載）。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）。「說話者辨識的模型」可以選 Nemotron-3（實驗性，英文會議分得比較準，最多分 8 人）。錄「麥克風＋電腦聲音」時，「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。"))
-                GuideBullet(String(localized: "「說話者」：拾音認識的人和他們的聲紋，可以改名、刪除，或關掉記住聲音的功能。"))
+                GuideBullet(String(localized: "「錄音」：錄音來源和麥克風、線上會議的提醒、自動停止錄音、全域快捷鍵。"))
+                GuideBullet(String(localized: "「轉錄」：正式轉錄的引擎、即時逐字稿、會議語言、說話者的聲音。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）；模型在「模型與空間」下載。拾音認識的人在側欄的「人物」改名、移除。"))
                 // 詞彙表放在側欄（design §103、R129.3）
-                GuideBullet(String(localized: "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Return 加入（可以一次貼上好幾個）；點一下選、⌘ 或 ⇧ 點選好幾個一起加到群組或刪除，雙擊直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。設定的「詞彙表」頁有「打開詞彙表」。"))
-                GuideBullet(String(localized: "「檢查與更新」：檢查更新（有新版時拾音會詢問，同意後自動下載、驗證並重新打開；也可以從「拾音」選單選「檢查更新…」）、環境檢查；錄音和模型佔用的空間在「模型與空間」。"))
+                GuideBullet(String(localized: "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Return 加入（可以一次貼上好幾個）；點一下選、⌘ 或 ⇧ 點選好幾個一起加到群組或刪除，雙擊直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。"))
+                GuideBullet(String(localized: "「一般」：檢查更新（有新版時拾音會詢問，同意後自動下載、驗證並重新打開；也可以從「拾音」選單選「檢查更新…」）、環境檢查；錄音和模型佔用的空間在「模型與空間」。"))
                 // 分享畫面時藏起拾音的視窗（design §53、R77.2）
                 GuideBullet(String(localized: "「一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。"))
                 // 只在選單列（design §113、R141）
@@ -168,7 +168,7 @@ struct GuideView: View {
                     requirement(String(localized: "晶片"), String(localized: "Apple Silicon（M1 以上）"))
                     requirement(String(localized: "系統"), String(localized: "macOS 26 以上"))
                     requirement(String(localized: "記憶體"), String(localized: "8 GB 以上。轉錄加說話者辨識時最高約 2.9 GB，長錄音分段轉錄，會議長短影響不大（4 小時的會議 2.9 GB，M3 Pro 實測）"))
-                    requirement(String(localized: "磁碟空間"), String(localized: "約 1.7 GB 給模型（轉錄 1.66 GB、說話者辨識 21 MB；開\(MeetingLanguage.uiNames(model: "turbo"))會議另外 574 MB、自動偵測語言 60 MB），另外加上錄音：轉錄完會壓縮成 m4a，每小時約 10～30 MB"))
+                    requirement(String(localized: "磁碟空間"), String(localized: "約 1.7 GB 給模型（轉錄 1.66 GB、語言偵測 60 MB、說話者辨識 21 MB；開英文會議另外 190 MB、\(MeetingLanguage.uiNames(model: "turbo"))會議另外 574 MB），另外加上錄音：轉錄完會壓縮成 m4a，每小時約 10～30 MB"))
                     requirement(String(localized: "先安裝"), String(localized: "不需要另外安裝任何工具。要整理會議紀錄的話，安裝並登入 claude、codex 或 agy，或準備 Anthropic、OpenAI 的 API key"))
                     requirement(String(localized: "網路"), String(localized: "第一次使用下載模型時需要（約 1.7 GB）；整理會議紀錄時需要。錄音、轉錄不需要"))
                 }

@@ -90,7 +90,7 @@ struct MenuBarContent: View {
                 .controlSize(.small)
                 .fixedSize()
                 // 字幕視窗（R132.7、design §106.5）
-                Toggle("字幕視窗（\(GlobalHotKey.subtitleDisplay)）", isOn: Binding(get: { model.subtitlesVisible }, set: { model.setSubtitles($0) }))
+                Toggle("字幕視窗（\(GlobalHotKey.Key.subtitle.display)）", isOn: Binding(get: { model.subtitlesVisible }, set: { model.setSubtitles($0) }))
                     .controlSize(.small)
                 if recorder.hasMic {
                     if recorder.micPaused {

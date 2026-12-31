@@ -61,6 +61,8 @@ struct LanguageProfile: Decodable {
     /// macOS Translation 用的語言（design §106.1）；nil 是系統不支援（粵語）
     let translation: String?
     let transcription: Transcription
+    /// 說話者辨識的模型（design §61.2、R181.2）：standard、nemotron，`Diarizer.model(for:)` 換成要用的那個；只有 Mac 看
+    let diarization: String
     /// 粵語：Qwen3-ASR 的簡體輸出轉繁體後，「系」「繫」多半是「係」、「曬」多半是「晒」
     let scriptFixes: [ScriptFix]?
     /// 用空格分詞（英文類）：詞彙表的分隔、上限、幻覺防線的字數算法

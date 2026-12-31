@@ -14,7 +14,7 @@ namespace Shiyin.Services;
 /// </summary>
 public sealed class UsageStats(string file, AppSettings settings, HttpClient http, Func<UsageStats.AppInfo> app)
 {
-    /// <summary>設定 → 進階的開關（預設開，鍵名同 Mac）</summary>
+    /// <summary>設定 → 一般的開關（預設開，鍵名同 Mac）</summary>
     public const string EnabledKey = "usageStats";
     /// <summary>後台只收 64 字以內的字串（workers/usage/worker.js），超過的那一天會被整份拒絕</summary>
     public const int MaxText = 64;

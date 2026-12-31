@@ -1,30 +1,46 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Services;
 
 namespace Shiyin.Platform;
+
+/// <summary>哪一組快捷鍵（同 Mac 的 GlobalHotKey.Key；Windows 沒有截圖、字幕）。數字是註冊時的編號</summary>
+public enum HotKey { Record = 1, Bookmark = 2, Mic = 3 }
 
 /// <summary>
 /// 全域快捷鍵（R11.3、R19.5、design-windows §12.3）：Ctrl+Alt+Shift+R 開始或停止錄音、Ctrl+Alt+Shift+B 標記重點、
 /// Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（R116.6、design-windows §11.70；這兩個只在錄音中註冊）。
-/// RegisterHotKey 綁在呼叫的執行緒上：開一條有訊息迴圈的執行緒，註冊、取消都在那條執行緒做。被別的 app 佔走時回傳原因
+/// RegisterHotKey 綁在呼叫的執行緒上：開一條有訊息迴圈的執行緒，註冊、取消都在那條執行緒做
 /// </summary>
 public sealed class GlobalHotKeys : IDisposable
 {
-    const int RecordId = 1, BookmarkId = 2, MicId = 3;
-    const uint VkR = 0x52, VkB = 0x42, VkM = 0x4D;
     const uint Run = Native.WM_APP + 1, Quit = Native.WM_APP + 2;
 
     readonly Thread thread;
     uint threadId;
     readonly ManualResetEventSlim started = new();
-    readonly ConcurrentQueue<(Func<string?> Work, TaskCompletionSource<string?> Done)> work = new();
+    readonly ConcurrentQueue<Action> work = new();
+    /// <summary>註冊著的；只在那條執行緒上用</summary>
+    readonly HashSet<HotKey> registered = [];
 
-    public event Action? RecordPressed;
-    public event Action? BookmarkPressed;
-    public event Action? MicPressed;
-    /// <summary>Ctrl+Alt+Shift+M 註冊了（DEBUG 的 state）</summary>
-    public bool MicRegistered { get; private set; }
+    public event Action<HotKey>? Pressed;
+
+    public static string Display(HotKey key) => key switch
+    {
+        HotKey.Bookmark => "Ctrl+Alt+Shift+B",
+        HotKey.Mic => "Ctrl+Alt+Shift+M",
+        _ => "Ctrl+Alt+Shift+R",
+    };
+
+    /// <summary>設定頁說「以前關掉的」是哪幾組時用</summary>
+    public static string Name(HotKey key) => key switch
+    {
+        HotKey.Bookmark => L.T("標記重點"),
+        HotKey.Mic => L.T("暫停麥克風"),
+        _ => MeetingLanguages.Ui("錄音", "Record"),
+    };
 
     public GlobalHotKeys()
     {
@@ -40,61 +56,73 @@ public sealed class GlobalHotKeys : IDisposable
         started.Set();
         while (Native.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
         {
-            if (msg.message == Native.WM_HOTKEY)
-            {
-                if (msg.wParam == RecordId) RecordPressed?.Invoke();
-                else if (msg.wParam == BookmarkId) BookmarkPressed?.Invoke();
-                else if (msg.wParam == MicId) MicPressed?.Invoke();
-            }
-            else if (msg.message == Run)
-            {
-                while (work.TryDequeue(out var item))
-                    try { item.Done.SetResult(item.Work()); } catch (Exception e) { item.Done.SetException(e); }
-            }
+            if (msg.message == Native.WM_HOTKEY) Pressed?.Invoke((HotKey)msg.wParam);
+            else if (msg.message == Run) { while (work.TryDequeue(out var item)) item(); }
             else if (msg.message == Quit) break;
         }
-        Native.UnregisterHotKey(IntPtr.Zero, RecordId);
-        Native.UnregisterHotKey(IntPtr.Zero, BookmarkId);
-        Native.UnregisterHotKey(IntPtr.Zero, MicId);
+        foreach (var key in registered.ToList()) Unregister(key);
     }
 
-    string? OnThread(Func<string?> f)
+    /// <summary>在那條執行緒上做；2 秒沒有回應時是 fallback</summary>
+    T OnThread<T>(Func<T> f, T fallback)
     {
-        var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        work.Enqueue((f, done));
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        work.Enqueue(() => { try { done.SetResult(f()); } catch (Exception e) { done.SetException(e); } });
         // 訊息佇列可能還沒建好，重試幾次
         for (var i = 0; i < 50 && !Native.PostThreadMessage(threadId, Run, 0, 0); i++) Thread.Sleep(20);
-        return done.Task.Wait(TimeSpan.FromSeconds(2)) ? done.Task.Result : L.T("快捷鍵沒有回應");
+        return done.Task.Wait(TimeSpan.FromSeconds(2)) ? done.Task.Result : fallback;
     }
 
-    static string? Register(int id, uint vk, bool on)
+    bool Register(HotKey key)
     {
-        Native.UnregisterHotKey(IntPtr.Zero, id);
-        if (!on) return null;
-        if (Native.RegisterHotKey(IntPtr.Zero, id, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_SHIFT | Native.MOD_NOREPEAT, vk)) return null;
-        var error = Marshal.GetLastPInvokeError();
-        return error == Native.ERROR_HOTKEY_ALREADY_REGISTERED
-            ? L.T("這組快捷鍵已經被別的 app 用了")
-            : L.F("沒辦法註冊快捷鍵（錯誤代碼 %lld）", error);
+        if (registered.Contains(key)) return true;
+        var letter = Display(key)[^1];   // 虛擬鍵碼 A～Z 就是大寫字母的編碼
+        if (!Native.RegisterHotKey(IntPtr.Zero, (int)key, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_SHIFT | Native.MOD_NOREPEAT, letter))
+        {
+            Log.Error($"global hot key {key} registration failed: {Marshal.GetLastPInvokeError()}");
+            return false;
+        }
+        registered.Add(key);
+        return true;
     }
 
-    /// <summary>開始或停止錄音：回傳 null 表示成功，否則是原因（設定頁顯示）</summary>
-    public string? SetRecordEnabled(bool on) => OnThread(() => Register(RecordId, VkR, on));
-    public string? SetBookmarkEnabled(bool on) => OnThread(() => Register(BookmarkId, VkB, on));
-    public string? SetMicEnabled(bool on)
+    void Unregister(HotKey key)
     {
-        var error = OnThread(() => Register(MicId, VkM, on));
-        MicRegistered = on && error is null;
-        return error;
+        if (registered.Remove(key)) Native.UnregisterHotKey(IntPtr.Zero, (int)key);
     }
+
+    /// <summary>只註冊這幾組，其他放掉：打開拾音、錄音開始和停止、設定改了的時候叫</summary>
+    public void Apply(IEnumerable<HotKey> wanted)
+    {
+        var keys = wanted.ToHashSet();
+        OnThread(() =>
+        {
+            foreach (var key in Enum.GetValues<HotKey>()) { if (keys.Contains(key)) Register(key); else Unregister(key); }
+            return true;
+        }, false);
+    }
+
+    /// <summary>
+    /// 打開了卻註冊不了的（被別的 app 佔用），設定頁列出來（同 Mac）。現在該註冊著的（wanted）試成功就留著：那個 app 後來放掉了，
+    /// 拿回來才按得動；沒在錄音時標記重點、暫停麥克風本來就不註冊，試一下馬上放掉
+    /// </summary>
+    public List<HotKey> Conflicts(IEnumerable<HotKey> enabled, IEnumerable<HotKey> wanted)
+    {
+        var (keys, keep) = (enabled.ToList(), wanted.ToHashSet());
+        return OnThread(() => keys.Where(key =>
+        {
+            if (registered.Contains(key)) return false;
+            if (!Register(key)) return true;
+            if (!keep.Contains(key)) Unregister(key);
+            return false;
+        }).ToList(), []);
+    }
+
+    /// <summary>註冊著哪幾組（DEBUG 的 state）</summary>
+    public List<HotKey> Registered() => OnThread(() => registered.Order().ToList(), []);
 
     /// <summary>DEBUG 的 hotkey：模擬按下（不能用送按鍵測）</summary>
-    public void Simulate(string which)
-    {
-        if (which == "bookmark") BookmarkPressed?.Invoke();
-        else if (which == "mic") MicPressed?.Invoke();
-        else RecordPressed?.Invoke();
-    }
+    public void Simulate(HotKey key) => Pressed?.Invoke(key);
 
     public void Dispose()
     {

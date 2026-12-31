@@ -153,8 +153,7 @@ public sealed partial class AppController
         RecoverRecordings();
         _ = Task.Run(RemoveLeftoverOriginals);
         Runner.Start();
-        // 語言偵測模型很小（60 MB），開著自動偵測就先下載好
-        if (Settings.AutoDetectLanguage) Models.AutoStart(ModelStore.Model.LanguageDetection);
+        Models.AutoStart(ModelStore.Model.LanguageDetection);   // 語言偵測模型很小（60 MB），先下載好
     }
 
     /// <summary>

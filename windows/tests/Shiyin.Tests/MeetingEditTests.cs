@@ -72,7 +72,7 @@ public sealed partial class MeetingEditTests : IDisposable
     /// <summary>provider：llmProvider 的設定（none 是整理工具沒設定好）。工作佇列不啟動，排了的工作留在資料庫</summary>
     AppController Controller(string provider = "none")
     {
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = provider, ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" });
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = provider, ["liveTranscription"] = "NO" });
         var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         var models = new ModelStore(paths.Models, http, catalog);
         var runner = new JobRunner(db, settings, paths, models, new LLMClient(new Keys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(),

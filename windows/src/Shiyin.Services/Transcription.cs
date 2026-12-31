@@ -241,10 +241,11 @@ public sealed record TranscriptionOptions
         Engine = Pick(settings, models, language),
         Language = language,
         Glossary = glossary,
-        Diarize = settings.Diarize && models.IsInstalled(ModelStore.Model.Diarization),
+        Diarize = models.IsInstalled(ModelStore.Model.Diarization),
         // 只有錄音時選了「麥克風＋電腦聲音」的會議才分聲道；匯入的雙聲道檔案（音樂、影片）照舊混成一軌
         SplitChannels = settings.SplitChannels && channels == "both",
-        EchoCancel = settings.EchoCancellation && channels == "both",
+        // 喇叭的回音（M§97、R123）：沒有回音時整場不處理
+        EchoCancel = channels == "both",
         AudioSource = channels == "both" ? "mix" : channels,
         ServerEngine = settings.ServerEnginePreference,
     };

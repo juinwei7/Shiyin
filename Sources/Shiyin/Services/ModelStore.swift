@@ -135,6 +135,7 @@ final class ModelStore: NSObject {
 
     override init() {
         super.init()
+        Diarizer.pinModelRevisions()
         session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
         refresh()
     }
@@ -206,10 +207,7 @@ final class ModelStore: NSObject {
             }
         }
         if !diarizerState.isBusy { diarizerState = Diarizer.isInstalled ? .installed : .missing }
-        // 下載失敗的訊息留著，使用者按「繼續下載」才重來
-        if !nemotronState.isBusy {
-            if Diarizer.isNemotronInstalled { nemotronState = .installed } else if nemotronState == .installed { nemotronState = .missing }
-        }
+        if !nemotronState.isBusy { nemotronState = Diarizer.isNemotronInstalled ? .installed : .missing }
     }
 
     // MARK: 下載
@@ -316,7 +314,18 @@ final class ModelStore: NSObject {
     /// 大約的大小（FluidAudio 只給比例，進度條用這個換成位元組）
     nonisolated static let nemotronSize: Int64 = 190_000_000
 
-    /// 下載 Nemotron-3（選了這個模型時；下載不了就照舊用標準的，R87.2）
+    /// 這次打開拾音有沒有試過下載 Nemotron-3
+    @ObservationIgnored private var nemotronTried = false
+
+    /// 這個語言的會議用 Nemotron-3 分說話者、還沒下載：在背景下載，工作不等它（R181.2、design §61.2）。
+    /// 每次打開拾音最多試一次；下載來源是鏡像時不試（這個模型只有 Hugging Face 有）
+    func fetchNemotronIfNeeded(for language: MeetingLanguage) {
+        guard Diarizer.model(for: language) == .nemotron, !nemotronTried, AppSettings.modelSource == .huggingFace, nemotronState == .missing else { return }
+        nemotronTried = true
+        prepareNemotron()
+    }
+
+    /// 下載 Nemotron-3；下載不了就照樣用標準的（R87.2），不跟使用者說失敗：下次打開拾音會自己再試
     func prepareNemotron() {
         guard !nemotronState.isBusy, !Diarizer.isNemotronInstalled else {
             if Diarizer.isNemotronInstalled { nemotronState = .installed }
@@ -332,12 +341,11 @@ final class ModelStore: NSObject {
                         self.nemotronState = .downloading(received: Int64(Double(Self.nemotronSize) * min(max(fraction, 0), 1)), total: Self.nemotronSize)
                     }
                 }
-                nemotronState = Diarizer.isNemotronInstalled ? .installed : .failed(String(localized: "下載不完整，請再試一次"))
-            } catch is CancellationError {
-                nemotronState = .missing
+                nemotronState = Diarizer.isNemotronInstalled ? .installed : .missing
+                log.info("nemotron download finished: installed \(Diarizer.isNemotronInstalled, privacy: .public)")
             } catch {
-                log.error("nemotron download failed: \(error.localizedDescription, privacy: .public)")
-                nemotronState = .failed(error.localizedDescription)
+                if !(error is CancellationError) { log.error("nemotron download failed: \(error.localizedDescription, privacy: .public)") }
+                nemotronState = .missing
             }
             nemotronTask = nil
         }

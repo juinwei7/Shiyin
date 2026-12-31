@@ -94,7 +94,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
 
     /// <summary>
     /// 沒選人時（同 Mac 的 PeopleEmptyView）：「選一個人」。還沒有人時說明怎麼讓拾音認得人，放「錄一段我的聲音…」（R160.10）：
-    /// 打開設定的「說話者」頁、直接開錄聲音的對話框；聲紋功能關著、錄音中時停用並寫原因（同設定頁）
+    /// 打開設定的「轉錄」頁、直接開錄聲音的對話框；聲紋功能關著、錄音中時停用並寫原因（同設定頁）
     /// </summary>
     FrameworkElement Empty()
     {
@@ -112,7 +112,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             var recording = host.Recorder.IsRecording;
             var record = Ui.Button(L.T("錄一段我的聲音…"), () => App.Current.RecordMyVoice());
             record.IsEnabled = voiceprints && !recording;
-            var reason = Ui.Reasoned(record, !voiceprints ? L.T("先到「設定 → 說話者」打開「記住說話者的聲音」") : L.T("錄音中不能錄（麥克風在用）"));
+            var reason = Ui.Reasoned(record, !voiceprints ? L.T("先到「設定 → 轉錄」打開「記住說話者的聲音」") : L.T("錄音中不能錄（麥克風在用）"));
             reason.HorizontalAlignment = HorizontalAlignment.Center;
             reason.Margin = new Thickness(0, 6, 0, 0);
             var description = Centered(Ui.Text(L.T("在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音。先錄一段自己的聲音，第一場會議就認得你。"), color: Ui.Secondary));

@@ -110,10 +110,7 @@ extension AppModel {
         defer { meetingEndStopped = nil }
         MeetingPromptPanel.shared.close()   // 還開著的「要停止錄音嗎？」不用了
         closeStopTimerPrompt()   // 定時停止的倒數（按了停止、倒數完）
-        GlobalHotKey.shared.setBookmarkEnabled(false)   // 不錄音時不佔用 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T
-        GlobalHotKey.shared.setScreenshotEnabled(false)
-        GlobalHotKey.shared.setSubtitleEnabled(false)
-        GlobalHotKey.shared.setMicEnabled(false)
+        GlobalHotKey.shared.apply(recording: false)   // 不錄音時只留 ⌃⌥⌘R
         // 麥克風暫停的時段（R116.7）：逐字稿標示用
         if !result.micPauses.isEmpty { try? db.setMicPauses(result.meetingId, result.micPauses) }
         liveTranslator.stop()

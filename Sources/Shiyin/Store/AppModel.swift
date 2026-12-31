@@ -491,7 +491,7 @@ final class AppModel {
     var editingMeeting: Int64?
     /// 正在重新命名的說話者（目前這場會議的編號，R160.2、design §135.2）：頁首、「+N」、逐字稿、右鍵都設這個，主視窗打開同一個彈窗
     var renamingSpeaker: Int?
-    /// 人物頁的「錄一段我的聲音…」（R160.10）：設定的「說話者」頁看到就打開錄聲音的彈窗
+    /// 人物頁的「錄一段我的聲音…」（R160.10）：設定的「轉錄」頁看到就打開錄聲音的彈窗
     var requestEnrollVoice = false
     /// 正在套用編輯、分成兩場、還原的那場（錄音接檔要幾秒）
     var applyingEdit: Int64?
@@ -590,6 +590,11 @@ final class AppModel {
         }
         // 服務層不直接找 AppModel（design §119.3）：要別的服務幫忙的事用回呼，在這裡接起來
         runner.onModelNeeded = { [weak self] in self?.models.autoStartTranscription(for: $0) }
+        // 錄音中不下載：約 190 MB，會跟線上會議搶網路（下一場再試）
+        runner.onDiarizationModelNeeded = { [weak self] in
+            guard let self, !recorder.isRecording else { return }
+            models.fetchNemotronIfNeeded(for: $0)
+        }
         runner.onServerFallback = { [weak self] in self?.notifier.serverFallback(meeting: $0) }
         models.onInstalled = { [weak self] _ in self?.runner.wake() }
         recorder.onLanguageModelNeeded = { [weak self] in self?.models.autoStart(.languageDetection) }
@@ -739,23 +744,23 @@ final class AppModel {
         runner.start()
         // AI 工具（本地 MCP）在另一個程序改了資料庫（design §133.4）
         MCPChangeNotice.observe { AppModel.shared.externalChange() }
-        // 語言偵測模型很小（60 MB），開著自動偵測就先下載好
-        if AppSettings.autoDetectLanguage { models.autoStart(.languageDetection) }
-        GlobalHotKey.shared.onPress = { [weak self] in self?.toggleRecording() }
-        GlobalHotKey.shared.onBookmark = { [weak self] in self?.bookmarkFromHotKey() }
-        GlobalHotKey.shared.onScreenshot = { [weak self] in self?.captureScreen() }
-        GlobalHotKey.shared.onSubtitle = { [weak self] in self?.toggleSubtitles() }
-        GlobalHotKey.shared.onMic = { [weak self] in self?.micFromHotKey() }
+        models.autoStart(.languageDetection)   // 語言偵測模型很小（60 MB），先下載好
+        GlobalHotKey.shared.onPress = { [weak self] key in
+            switch key {
+            case .record: self?.toggleRecording()
+            case .bookmark: self?.bookmarkFromHotKey()
+            case .screenshot: self?.captureScreen()
+            case .mic: self?.micFromHotKey()
+            case .subtitle: self?.toggleSubtitles()
+            }
+        }
         recorder.onStarted = { [weak self] in
-            GlobalHotKey.shared.setBookmarkEnabled(AppSettings.bookmarkHotKey)
-            GlobalHotKey.shared.setScreenshotEnabled(AppSettings.screenshotHotKey)
-            GlobalHotKey.shared.setSubtitleEnabled(AppSettings.subtitleHotKey)
-            GlobalHotKey.shared.setMicEnabled(AppSettings.micHotKey)
+            GlobalHotKey.shared.apply(recording: true)
             self?.recordingStartedTranslation()
             // 一開始先暫停麥克風（R116.8）：提示一次，怕忘了打開
             if self?.recorder.micPaused == true {
                 self?.noticeMessage = AppSettings.micHotKey
-                    ? String(localized: "麥克風先暫停了：要說話時按麥克風圖示或 \(GlobalHotKey.micDisplay) 繼續錄")
+                    ? String(localized: "麥克風先暫停了：要說話時按麥克風圖示或 \(GlobalHotKey.Key.mic.display) 繼續錄")
                     : String(localized: "麥克風先暫停了：要說話時按麥克風圖示繼續錄")
             }
             // 錄音中提問（design §129.1）：右欄回到「我的筆記」，提問區列這場的問答
@@ -775,7 +780,7 @@ final class AppModel {
         }
         // 定時停止的時間到了，開始倒數（R110.3）
         recorder.onStopTimerDue = { [weak self] in self?.showStopTimerPrompt() }
-        GlobalHotKey.shared.setEnabled(AppSettings.globalHotKey)
+        GlobalHotKey.shared.apply(recording: false)
         updater.scheduleAutomaticChecks(model: self)
         UsageStats.shared.touch()
         UsageStats.shared.scheduleAutomaticSends()
@@ -1279,7 +1284,7 @@ final class AppModel {
 
     // MARK: 第二版留下的檔案（R10.5）
 
-    /// 重建搜尋索引（設定「進階」）：整張表重寫，逐字稿多了要好幾秒，在背景做
+    /// 重建搜尋索引（設定「一般」）：整張表重寫，逐字稿多了要好幾秒，在背景做
     func rebuildSearchIndex() {
         guard !rebuildingSearch else { return }
         rebuildingSearch = true

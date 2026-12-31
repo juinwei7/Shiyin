@@ -33,7 +33,7 @@ enum ProblemReport {
         lines.append(String(localized: "- 介面語言：\(MeetingLanguage.interfaceCode)"))
         let engine = AppSettings.usesEnterpriseTranscription ? EnterpriseServer.named(String(localized: "企業伺服器"), cloud: String(localized: "拾音雲端"))
             : ["system": String(localized: "macOS 內建辨識"), "qwen": "Qwen3-ASR 1.7B"][AppSettings.transcriptionEngine] ?? "Breeze ASR 25"
-        lines.append(String(localized: "- 轉錄：\(engine)；說話者辨識：\(AppSettings.diarize ? on : off)；聲紋：\(AppSettings.voiceprints ? on : off)"))
+        lines.append(String(localized: "- 轉錄：\(engine)；聲紋：\(AppSettings.voiceprints ? on : off)"))
         lines.append(String(localized: "- 整理工具：\(AppSettings.provider.label)"))
         // 企業伺服器（R52.3）：有沒有連、伺服器的版本；不寫網址和帳號
         let enterprise = EnterpriseServer.shared

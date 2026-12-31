@@ -368,7 +368,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 - 安裝說明的內容：拖進「應用程式」；第一次打開時 macOS 問要不要打開，按「打開」。自簽版的寫法（先按「完成」、再到「系統設定 → 隱私權與安全性」按「強制打開」，進階做法 `xattr -dr com.apple.quarantine`）留在同一份 HTML，`make-dmg.sh` 依 `SHIYIN_DEVELOPER_ID` 挑（§112.6）。
 - 更新（R10.6，D10）：
   - 更新資訊是一個 JSON 檔（`shiyin-update.json`）：`{"version": "3.0.1", "url": "Shiyin-3.0.1.dmg", "sha256": "…", "notes": "…"}`，`url` 可以是相對於這個 JSON 的路徑。`make-dmg.sh` 會跟 DMG 一起產生，發布時兩個檔案放在同一個位置。更新網址是 GitHub 的 `…/releases/latest/download/shiyin-update.json` 時，`url` 寫這一版 tag 底下的完整網址 `…/releases/download/v<版本>/Shiyin-<版本>.dmg`（D253）；其他網址（測試用的 localhost）照舊寫檔名
-  - 更新網址：建置時用環境變數 `SHIYIN_UPDATE_URL` 寫進 Info.plist 的 `ShiyinUpdateURL`；設定 →「進階」可以改。只接受 https（`localhost`、`127.0.0.1` 例外，給測試用）
+  - 更新網址：建置時用環境變數 `SHIYIN_UPDATE_URL` 寫進 Info.plist 的 `ShiyinUpdateURL`；以前在設定裡改過的人照用改過的那一個（§150.5）。只接受 https（`localhost`、`127.0.0.1` 例外，給測試用）
   - 檢查：有設定網址時，啟動 30 秒後檢查一次，之後每 24 小時一次；設定裡和「拾音」選單的「檢查更新…」可以手動檢查。版本號依數字逐段比較
   - 自動檢查到的新版先在背景下載、驗證、放好，準備好才問、結束拾音時換上（R169，§142）；下面的「按了才下載」只剩不能背景下載的情況（行動網路、低數據模式、不能寫入的資料夾）。
   - 有新版時跳出對話框（版本、更新內容），使用者按「下載並更新」才開始。更新內容只列前幾項（`ReleaseNotes.brief`，4.1 起）：tag 的說明是「中文一段、空一行、英文一段」，取介面語言那一段（英文找「Shiyin」開頭的段，中文找「拾音」開頭的）裡「- 」開頭的條目，最多 4 項，其餘寫「……還有 N 項，完整說明在官網。」；沒有條目的說明就列標題以外的行。Windows 同一套（標準答案 `util/release-notes.json`）
@@ -381,7 +381,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
   - 手動執行（workflow_dispatch）：只建置，DMG 放在 Actions 的 artifact
   - 簽章：repo 變數 `SHIYIN_DEVELOPER_ID` 是 `1`（6.0.0 起）時用 Developer ID 簽，app 和 DMG 都送公證、釘上（§112.1、§112.2）。沒設時用自簽憑證：repo secrets 有 `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` 時，`scripts/ci/import-signing-cert.sh` 把憑證放成 `build-app.sh` 認得的位置（`~/Library/Application Support/ShiyinSigning`），並用 sudo 設成系統信任（runner 的 sudo 不用密碼），簽出來跟作者電腦上的一致；沒有就用 ad-hoc。codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 `--keychain` 也一樣），`build-app.sh` 簽章期間暫時把這個鑰匙圈加進清單，簽完或失敗都還原。secrets 的值網頁和 API 都讀不出來，只有推 tag 和手動執行會用到（不接受 PR 觸發），私鑰只在 runner 上，不會進 artifact 和快取。憑證用 `scripts/export-signing-cert.sh --to-github <repo>` 從作者的電腦匯出
   - 更新網址從 repo 變數 `SHIYIN_UPDATE_URL` 帶入；有設定 `SHIYIN_RELEASES_REPO`（加上 `SHIYIN_RELEASES_TOKEN`）時，也發布到另一個公開的 repo（程式碼維持私人時用）
-- 全域快捷鍵（R11.3）：用 Carbon 的 `RegisterEventHotKey` 以獨佔模式（`kEventHotKeyExclusive`）註冊 ⌃⌥⌘R（不需要輔助使用權限）。不加獨佔的話，Carbon 允許不同的 app 註冊同一組按鍵，偵測不到衝突，按下時跟 ⌘R 一樣：沒在錄就開始，在錄就停止。設定 →「錄音與轉錄」可以關掉；註冊失敗（例如被別的 app 佔用）時在設定裡顯示原因
+- 全域快捷鍵（R11.3）：用 Carbon 的 `RegisterEventHotKey` 以獨佔模式（`kEventHotKeyExclusive`）註冊 ⌃⌥⌘R（不需要輔助使用權限）。不加獨佔的話，Carbon 允許不同的 app 註冊同一組按鍵，偵測不到衝突，按下時跟 ⌘R 一樣：沒在錄就開始，在錄就停止。設定的「全域快捷鍵」可以關掉；註冊失敗（例如被別的 app 佔用）時，在那個開關下面寫是哪幾組（§150.3）
 
 ### 12.1 第三方授權與更新網址（3.1.1，R13）
 
@@ -506,8 +506,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 ### 17.6 預設值與設定
 
-- 只有評估後採用的改進才在設定裡放開關，預設值依評估結果決定（R14 驗收），寫進這一節。目前：偵測說話片段不採用；分聲道等真實會議；逐字稿校正的開關放在「整理工具」分頁（它用的是整理工具）。
-- 開關全部關閉時，轉錄流程跟 3.1 完全一樣（R14.6）。
+- 新的改進評估過才決定預設值，寫進這一節。剛上線、還不知道準不準時可以先放開關；穩定、好用之後就一直開著，能合在一起的合在一起（R181、§150）。目前：偵測說話片段不採用；分聲道等真實會議；逐字稿校正跟自動整理同一個開關。
 
 ### 17.7 轉錄速度：降低 beam（N2，2026-11-19）：評估後不改
 
@@ -583,10 +582,10 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 - 開始錄音後收集有聲音的片段（`LanguageDetector.Collector`）：每 0.1 秒一段，比背景噪音大 2.5 倍（至少 -54 dBFS）才算；背景噪音的估計遇到更小的就降、平常慢慢往上爬。湊滿 10 秒就偵測；錄了 45 秒還湊不滿（小聲、遠距收音）但有 5 秒以上也先偵測。一開始用固定的 -40 dBFS 門檻，遠距收音的會議要等兩三百秒，改成跟著噪音調整。
 - 用 whisper.cpp 的語言偵測（`whisper_lang_auto_detect`），只取中文、英文、日文三個機率、加總成 1。
-- 模型用 Whisper base q5_1（60 MB）。Breeze 會把英文判成中文，不能用。設定開著自動偵測時，啟動 app、首次使用引導、打開開關時下載；還沒下載好的那次錄音不偵測。
+- 模型用 Whisper base q5_1（60 MB）。Breeze 會把英文判成中文，不能用。啟動 app、首次使用引導時下載；還沒下載好的那次錄音不偵測。
 - 機率最高的語言跟目前不同、而且 0.7 以上才切換：會議語言跟著改（資料庫）、即時逐字稿用新語言重新開始。錄音畫面顯示「聽起來是日文，即時逐字稿和會議語言已經改成日文」和「改回中文」。
 - 錄音的混音同時送給即時逐字稿和偵測（`MixTap`）。即時逐字稿重新開始時：新的辨識從 0 秒算，時間點要加上接上音訊時已經錄了多久（每個辨識各自記）；被換掉的辨識收尾送來的是用錯的語言聽的，不加進逐字稿。之前已經出現的即時逐字稿保留，錄完會正式轉錄。
-- 只偵測一次；按「改回」之後不再自動切換。設定 →「錄音與轉錄」可以關掉。
+- 只偵測一次；按「改回」之後不再自動切換。一直開著，沒有開關（R181.1）。
 
 ## 19. 更多整理工具（3.4，R17）
 
@@ -644,7 +643,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 - Gemini：跟 Anthropic、OpenAI 一樣，有 API key、模型（可以從清單選）、測試。
 - OpenAI 相容 API：網址欄位，旁邊的「常用」選單可以填入常用網址；API key（說明本機服務可以不填）；模型（「選擇」列出 `/models`）；測試。
 - 首次使用引導：選單多這兩項。Gemini 跟其他 API 一樣在引導裡填 key；OpenAI 相容 API 要填的比較多，引導裡只提示「網址、模型到『設定 → 整理工具』填寫」。
-- 環境檢查多「Gemini API key」「OpenAI 相容 API」（有沒有填網址和模型，有的話顯示主機）。
+- 環境檢查：選的是 Gemini、OpenAI 相容 API 時，列「Gemini API key」「OpenAI 相容 API」（有沒有填網址和模型，有的話顯示主機）；沒在用的不列（R181.12、§150.7）。
 - 「由 xx 整理」顯示「Gemini API」「OpenAI 相容 API」。
 
 ### 19.5 驗證（R17.7）
@@ -767,7 +766,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 ### 20.15 掛在空清單上的 onAppear 不會跑（GitHub #40）
 
-- 設定「說話者」頁的「認識的人」一直是空的：讀名單的 `.onAppear { reloadPeople() }` 掛在 `ForEach(model.people)` 上。SwiftUI 把掛在 `ForEach` 上的修飾器套到每一列，名單是空的時候沒有任何一列，`onAppear` 永遠不會跑，名單就永遠讀不進來（`people` 只有這一頁在讀，啟動時不讀）。替說話者取名、聲紋自動帶入都正常，資料庫裡有人，只有這一頁看不到；錄過「我的聲音」、在這一頁改過名的人碰巧會讀到。
+- 設定「說話者」頁（現在併進「轉錄」，只留人數）的「認識的人」一直是空的：讀名單的 `.onAppear { reloadPeople() }` 掛在 `ForEach(model.people)` 上。SwiftUI 把掛在 `ForEach` 上的修飾器套到每一列，名單是空的時候沒有任何一列，`onAppear` 永遠不會跑，名單就永遠讀不進來（`people` 只有這一頁在讀，啟動時不讀）。替說話者取名、聲紋自動帶入都正常，資料庫裡有人，只有這一頁看不到；錄過「我的聲音」、在這一頁改過名的人碰巧會讀到。
 - 改成掛在一定會出現的那一列（「認識的人」的標題）。**載入資料的 `onAppear`、`task` 不要掛在 `ForEach`、`if` 裡面可能不存在的東西上**，掛在容器或固定的列；其他設定頁查過都掛在 `Form` 上。
 - 驗證：DEBUG 版替一位說話者取名後 `preview settings speakers`：修之前顯示「還沒有認識的人」（資料庫的 people 有一筆），修之後列出那個人。`preview settings` 會寫共用設定的 `settingsPage`，測完還原。
 
@@ -850,7 +849,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - 改正自動帶入的名字（改成別人）：刪掉這場會議這位說話者之前存的聲紋（如果有），再照上一條存到新的人。按「不是他」：名字回到預設，`person_id` 清掉，`name_source = 'manual'`（之後重新比對也不再自動帶入這場）。
 - 名字改回預設：刪掉這場會議這位說話者存的聲紋。
 
-**設定**（「說話者與詞彙」頁的說話者那一段）：開關「記住說話者的聲音，之後的會議自動帶入名字」；認識的人列表（名字、幾份聲紋、最近出現的會議），可以改名（`people.name` 和所有對到的說話者一起改）、刪除某人（聲紋刪掉，已經帶入的名字留著）、全部刪除。說明文字：聲紋只存在這台 Mac。
+**設定**（「轉錄」頁最下面的「說話者」那一段）：開關「記住說話者的聲音，之後的會議自動帶入名字」、我的聲音（§56）、認識的人數和「全部刪除…」。一個一個改名（`people.name` 和所有對到的說話者一起改）、移除（聲紋刪掉，已經帶入的名字留著）在側欄的「人物」（§60）。說明文字：聲音特徵只存在這台 Mac。
 
 **畫面**：會議頁的說話者名字，自動帶入的後面有小小的「自動」；點名字的選單：改名、不是他（自動的才有）、只看他說的（沿用）。
 
@@ -890,7 +889,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - 開始：某個會議 app 持續用麥克風 5 秒，拾音沒在錄，而且這個 app 這次的通話還沒提醒過 → 提醒「Zoom 正在開會，要開始錄音嗎？」，按鈕「開始錄音」「這次不用」「不要再提醒這個 app」（按鈕裡放 app 名稱時，名稱長的會被截掉）。
 - 結束：拾音正在錄，而錄音期間用過麥克風的會議 app 都停止用麥克風 10 秒 → 提醒「會議好像結束了，要停止錄音嗎？」，按鈕「停止並轉錄」「繼續錄」。
 - 提醒的方式：通知權限是允許時用通知（帶按鈕，`UNNotificationCategory`）；沒有權限時用一個不搶焦點的小浮動視窗（`NSPanel`，`.nonactivatingPanel`，右上角，30 秒後自己收起）。
-- 設定（錄音與轉錄頁）：開關「偵測到線上會議時提醒錄音」（預設開）、不要再提醒的 app 列表（可以移除）。
+- 設定（錄音頁）：開關「偵測到線上會議時提醒錄音」（預設開）、不要再提醒的 app 列表（可以移除）。
 - DEBUG：`shiyinctl meetingapp <bundleID> start|stop` 模擬某個 app 開始、停止用麥克風；啟動參數 `-debugQuietPrompts YES` 時浮動視窗不顯示（驗證時不要跳到使用者的畫面上），提醒記在 `meetingprompts`，用 `meetingaction <start|later|mute|stop|continue>` 按按鈕。
 
 ### 21.8 對會議提問（R19.6，D32）
@@ -915,7 +914,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 
 - `GlobalHotKey` 改成可以註冊多組：1 是錄音（⌃⌥⌘R，沿用），2 是標記重點（⌃⌥⌘B）。事件處理用 `GetEventParameter` 取出 `EventHotKeyID` 分派。
 - 標記重點只在錄音中註冊，停止就取消，不佔用按鍵。按下：在目前的錄音時間加重點，選單列圖示換成星號 1 秒；不出聲（D243）。
-- 設定（錄音與轉錄頁）：開關「錄音中按 ⌃⌥⌘B 標記重點」（預設開）。DEBUG：`shiyinctl hotkey bookmark`。
+- 設定（錄音頁）：跟其他快捷鍵同一個開關（§150.3）。DEBUG：`shiyinctl hotkey bookmark`。
 
 ### 21.11 一次處理同一個詞的校正（R20.2）
 
@@ -1283,12 +1282,12 @@ User-Agent: Shiyin/<版本>
 
 ### 30.5 設定頁、使用說明
 
-- 設定 → 進階的**最下面**（環境檢查、其他按鈕之後）只放一行：「匿名使用統計」和「詳細…」按鈕（2026-10-22 使用者要求藏深一點，原本是一整段開關和說明）。按「詳細…」打開小視窗「匿名使用統計」：
+- 設定 → 一般的**最下面**只放一行：「匿名使用統計」和「詳細…」按鈕（2026-10-22 使用者要求藏深一點，原本是一整段開關和說明）。按「詳細…」打開小視窗「匿名使用統計」（`UsageStatsSheet`，共用的彈窗樣式 §80：右上角 ✕，Esc、Return 都關得掉）：
   - 開關「分享匿名使用統計」（`usageStats`，預設開）；關掉時清掉還沒送的資料、打開時建立今天的匯總（同之前）
   - 說明：「每天送一份匿名的使用統計給拾音的開發者：版本、系統、錄音和轉錄了幾分鐘、用了哪些功能、失敗幾次。不會送會議標題、逐字稿、會議紀錄、人名、聲紋或任何檔案。」
   - 不顯示送出的 JSON（2026-10-22 使用者決定拿掉原本的「查看會送出的內容…」；收什麼寫在說明和 README，DEBUG 用 `shiyinctl usage` 看）
   - 底部左邊「重設匿名 ID」（按了在旁邊顯示「已重設匿名 ID」），右邊「完成」
-- 使用說明「資料與隱私」加一條：「每天送一份匿名的使用統計（版本、系統、錄音和轉錄的分鐘數、用了哪些功能、失敗次數），不含任何會議內容。在設定 → 進階可以關掉。」
+- 使用說明「資料與隱私」加一條：「每天送一份匿名的使用統計（版本、系統、錄音和轉錄的分鐘數、用了哪些功能、失敗次數），不含任何會議內容。在設定 → 一般可以關掉。」
 - 這兩處只在 app 有統計網址時顯示（DEBUG 版一律顯示，方便驗證）：沒有網址的版本本來就不送，不寫會送。
 
 ### 30.6 統計網址（建置時寫進 app）
@@ -1488,7 +1487,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 | 分頁 | 內容（全部是現有的 view 或區塊搬過去） |
 |---|---|
 | 整理工具 | `ProviderSettings` 照舊；最下面加 `Section("範本")` 放 `TemplateSettings` 的內容 |
-| 錄音與轉錄 | `RecordingSettings`，四個 `Section`：**錄音來源**（錄音來源、麥克風、權限設定的兩顆按鈕、線上會議的那段說明）、**語言**（預設會議語言、自動偵測）、**轉錄**（正式轉錄引擎、轉錄時辨識說話者、錄音中顯示即時逐字稿，接著 `ModelRows`：轉錄模型清單和說話者辨識模型）、**提醒與快捷鍵**（偵測線上會議、不提醒的 app、很久沒人說話時提醒（§35）、兩個快捷鍵） |
+| 錄音與轉錄（現在的頁面和項目看 §82、§150） | `RecordingSettings`，四個 `Section`：**錄音來源**（錄音來源、麥克風、權限設定的兩顆按鈕、線上會議的那段說明）、**語言**（預設會議語言、自動偵測）、**轉錄**（正式轉錄引擎、轉錄時辨識說話者、錄音中顯示即時逐字稿，接著 `ModelRows`：轉錄模型清單和說話者辨識模型）、**提醒與快捷鍵**（偵測線上會議、不提醒的 app、很久沒人說話時提醒（§35）、兩個快捷鍵） |
 | 說話者與詞彙 | `NamesSettings`，兩個 `Section`：說話者（`SpeakerSettings` 的內容）、詞彙表（`GlossarySettings` 的內容） |
 | 進階 | `AdvancedSettings` 照舊（更新、環境檢查、重新顯示引導、重建索引、匿名統計），加 `Section("儲存空間")`（錄音大小、模型大小、壓縮開關、資料位置）和「第二版留下的檔案」 |
 
@@ -1590,7 +1589,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 
 - `idleSeconds ≥ 900`（15 分鐘）：`idlePrompt` 顯示在錄音畫面、選單列的小視窗（「好像沒人在說話了，要停止錄音嗎？」，按鈕「停止錄音」「繼續錄」），第一次出現時送通知（同一組按鈕，`Notifier` 的類別 `idle`）。「繼續錄」：`lastSpeechAt` 設成現在、`idlePrompt` 收掉，之後又滿 15 分鐘再提醒（通知也再送）。
 - `idleSeconds ≥ 1800`（30 分鐘）：自動停止（`stop(reason: .idle)`），結果帶 `idleSince = lastSpeechAt`；通知「已自動停止錄音：30 分鐘沒有人說話」，點了打開那場會議。
-- 設定 `idleStop`（預設開）：關掉時不計時、不提醒、不停止。DEBUG 加啟動參數 `-idleRemindSeconds`、`-idleStopSeconds` 縮短時間（只在這次執行有效），`shiyinctl state` 的 `recorder.idle` 寫出 `idleSeconds`、`lastSpeechAt`、`prompt`。
+- 設定 `idleStop`（預設開；設定頁跟 `autoStopOnMeetingEnd` 同一個開關，§150.3）：關掉時不計時、不提醒、不停止。DEBUG 加啟動參數 `-idleRemindSeconds`、`-idleStopSeconds` 縮短時間（只在這次執行有效），`shiyinctl state` 的 `recorder.idle` 寫出 `idleSeconds`、`lastSpeechAt`、`prompt`。
 
 ### 35.3 只轉錄到最後說話（R48.3、D116）
 
@@ -2600,7 +2599,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 ## 53. 分享畫面時藏起拾音的視窗（R77，D163）
 
-- 設定 `hideFromScreenSharing`（預設 false；Windows 在 settings.json）。「進階 → 顯示」加開關「分享畫面時藏起拾音的視窗」和 R77.2 的說明。
+- 設定 `hideFromScreenSharing`（預設 false；Windows 在 settings.json）。「一般 → 顯示」加開關「分享畫面時藏起拾音的視窗」和 R77.2 的說明。
 - Mac：`WindowSharing.apply()`（`App/`）把 `NSApp.windows` 每一個的 `sharingType` 設成 `.none`（開）或 `.readOnly`（關，系統的預設）。什麼時候套用：設定改了（`UserDefaults.didChangeNotification` 時比對值）、app 啟動、任何視窗變成 key／main（`NSWindow.didBecomeKeyNotification`、`didBecomeMainNotification`）、視窗顯示出來（`NSWindow.didChangeOcclusionStateNotification`：選單列的小視窗、偵測會議的浮動提醒不會變成 key，但出現時會收到這個）。只在值不同時才設。
 - 已知的限制（R77.4，實測後寫進說明）：`sharingType = .none` 擋得住 `CGWindowListCreateImage`（`screencapture`）；ScreenCaptureKit（新版的 Zoom、Teams、Meet、系統的截圖和錄影）是否遵守要實測。
 - Windows：`SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)`（0x11，Windows 10 2004 起；關掉時 `WDA_NONE`），每個視窗（主視窗、設定、使用說明、引導、對話框所在的視窗、系統匣的小視窗）建立時和設定改了時套用（design-windows §11.19）。
@@ -2736,9 +2735,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 精簡（動態島兩端、選單列）：左邊紅點（8 點；暫停是暫停圖示、有提醒是琥珀色的點）、右邊時間（12 點 semibold 等寬數字），同錄音島收起來的樣子。
 - 展開（R81.13.1，照錄音島滑過去的樣子，§57.2）：左上紅點＋「錄音中／已暫停」、右上時間；有提醒時中間一行琥珀色的那一句；下面一排膠囊按鈕（11 點圖示＋12 點 medium 白字、白 14% 底，「停止並轉錄」紅底靠右），排法固定成錄音島放不下時的那一種（「暫停」「打開拾音」只留圖示）：包 `ViewThatFits` 時系統可能拿別的排法判斷點到哪一顆（實測按「打開拾音」跑成「停止」），展開的寬度系統給 260～408 點，這個排法中英文都放得下。其他地方（選單列的面板）同一個版面，底色固定黑色（`activityBackgroundTint`），白字白 14% 的膠囊才看得到。
 
-**設定、使用說明**（R81.13.6、R81.10）：`AppSettings.liveActivityKey`（`liveActivity`，預設開）。`LiveActivitySupport.isAvailable`（用 27.3 以上的 SDK 建、系統也是 27.3 以上）時，設定頁在錄音島的開關下面多「用系統的即時動態顯示錄音」和一行說明，使用說明的錄音島後面多一段；設定頁的搜尋多這個開關的名字。關掉時下一秒 `sync` 收掉活動，錄音島照舊。
+**設定、使用說明**（R81.13.6、R81.10、R181.3）：設定頁沒有開關。`LiveActivityController.sync` 在 `LiveActivitySupport.isAvailable`（用 27.3 以上的 SDK 建、系統也是 27.3 以上）、`AppSettings.liveActivity`（以前沒關過）而且沒有開 `hideFromScreenSharing`（§53）時才開活動；錄音中改了，下一秒就收掉或開起來，錄音島照舊。以前關掉的人在設定的錄音島下面看得到「以前關掉的：系統的即時動態」和「打開」（§150.5）。使用說明的錄音島後面多一段。
 
-**跟錄音島分工**（R81.13.3、R81.13.5）：`LiveActivityController.isShowing`（活動開著、狀態是 `.active`／`.stale`）時 `RecordingIsland.update` 不顯示收起來、滑過的錄音島，只在提示（偵測會議、定時停止）、提醒剛出現展開的 10 秒、提醒有按鈕時（`IslandHint.buttons`，系統的島只有那一句）、滑鼠還在島上時、截圖的縮圖時出現；活動沒開成或被結束（設定關掉、系統不允許、等前景）照舊。每種螢幕都讓位（外接螢幕使用者看過覺得可以；之後要改的話，只有目前的螢幕有系統動態島時才讓位是 `state.notch.systemIsland`）。DEBUG 的 state 裡錄音島的 `mode` 是 `system`。
+**跟錄音島分工**（R81.13.3、R81.13.5）：`LiveActivityController.isShowing`（活動開著、狀態是 `.active`／`.stale`）時 `RecordingIsland.update` 不顯示收起來、滑過的錄音島，只在提示（偵測會議、定時停止）、提醒剛出現展開的 10 秒、提醒有按鈕時（`IslandHint.buttons`，系統的島只有那一句）、滑鼠還在島上時、截圖的縮圖時出現；活動沒開成或被結束（藏起視窗、以前關掉的、系統不允許、等前景）照舊。每種螢幕都讓位（外接螢幕使用者看過覺得可以；之後要改的話，只有目前的螢幕有系統動態島時才讓位是 `state.notch.systemIsland`）。DEBUG 的 state 裡錄音島的 `mode` 是 `system`。
 
 **實測**（2026-12-21，這台 macOS 27.3、內建螢幕有動態島，DEBUG＋`record-sim`）：
 
@@ -2819,19 +2818,20 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - `logSummary`（`jobs.error_kind`、回報問題）：`LLMError.failed` 改成 `LLMError.failed.<cause>`（`unknown` 時照舊 `LLMError.failed`）；`isSetupProblem` 等判斷只看前綴，不受影響。
 - Windows（design-windows §10.1）照同一份規則、同樣的鍵。
 
-### 61.2 說話者辨識選 Nemotron-3（R87，只有 Mac）
+### 61.2 英文會議用 Nemotron-3 分說話者（R87、R181.2，只有 Mac）
 
-- 設定 `diarizationModel`：`standard`（預設）／`nemotron`。「錄音與轉錄 → 轉錄」的「轉錄時辨識說話者」下面加選單。
-- 模型：FluidInference 的 `nemotron-3-diarization-coreml` 的 `offline` 預設（`Nemotron3Config.offline`），用 `Nemotron3Models.loadFromHuggingFace(cacheDirectory: models/fluidaudio)` 下載到 `models/fluidaudio/nemotron-3-diarization`（約 190 MB；FluidAudio 下載完整才寫權重版本的標記，`Diarizer.isNemotronInstalled` 看這個）。`ModelStore.nemotronState`、`prepareNemotron()`、`deleteNemotron()`（FluidAudio 只給比例，不能暫停；進度條用 190 MB 換算）；設定選了 Nemotron-3 時開始下載，模型清單選了或下載過才列。
-- `Diarizer.diarize` 選了 Nemotron-3 時（`minSpeakers` 沒有、或 ≤ 8；模型還沒下載好、Nemotron 出錯時用標準的，只寫 log）：
+- 用哪一個照會議語言，寫在 `languages.json` 的 `diarization`（`nemotron`／`standard`，現在只有英文是 `nemotron`；`LanguageProfile.diarization`，`Diarizer.model(for:)` 換成 `Diarizer.Model`，不認得的當標準的）。沒有設定、不讀以前存的 `diarizationModel`。轉錄（本機、公司伺服器轉錄時在本機分、macOS 內建）、重新辨識說話者都走 `Diarizer.diarize(samples:language:…)`；錄自己的聲音、評估用的照舊指定模型。
+- 模型：FluidInference 的 `nemotron-3-diarization-coreml` 的 `offline` 預設（`Nemotron3Config.offline`），用 `Nemotron3Models.loadFromHuggingFace(cacheDirectory: models/fluidaudio)` 下載到 `models/fluidaudio/nemotron-3-diarization`（約 190 MB；FluidAudio 下載完整才寫權重版本的標記，`Diarizer.isNemotronInstalled` 看這個）。`ModelStore.nemotronState`、`prepareNemotron()`、`deleteNemotron()`（FluidAudio 只給比例，不能暫停；進度條用 190 MB 換算）。版本固定（`Diarizer.nemotronRevision`，FluidAudio 的 `ModelRegistry.revisionOverrides`）：模型清單、評估過的就是那一版，`main` 換了新的不會跟著變。
+- 下載（R181.2）：轉錄、重新辨識說話者開始時（`JobRunner.onDiarizationModelNeeded`），會議語言用 Nemotron-3、還沒裝、這次啟動還沒試過，就叫 `ModelStore.fetchNemotronIfNeeded()` 在背景下載，工作照跑、不等它（那一場來得及就用，來不及用標準的）。下載來源是鏡像時不試（這個模型只有 Hugging Face 有）。失敗只寫 log、回到「沒下載」，不算進「連不到 Hugging Face」（§132）。錄音中不下載：190 MB 會跟線上會議搶網路。模型清單下載中、下載過才列，列上可以刪除；刪掉後的英文會議會再下載（這次打開拾音已經試過的，下次打開才會）。
+- `Diarizer.diarize` 用 Nemotron-3 時（`minSpeakers` 沒有、或 ≤ 8；模型還沒下載好、Nemotron 出錯時用標準的，只寫 log）：
   1. 照舊跑標準的離線流程（聲紋、品質檢查、短句再確認都要用到）。
   2. 跑 Nemotron-3（`processComplete`，在背景執行緒，用完就放掉模型），用 FluidAudio 的 `Nemotron3Diarizer.segments`：每 10 毫秒每個人的機率 > 0.5 算在說話、短於 0.2 秒的不要，變成 turns（同 FluidAudio CLI，§54 的評估就是這樣轉的）。進度：標準流程佔 90%。
   3. 聲紋：每位 Nemotron 的說話者，找標準流程裡跟他重疊最多的那一位；那一位的時間有一半以上跟他重疊時，借用那一位的聲紋。兩位 Nemotron 的說話者對到同一位時，只給重疊比較多的那位（另一位沒有聲紋，不比對）。說話秒數照 Nemotron 的 turns 算。
      標準流程把幾個人併成一位時，多出來的人沒有聲紋（AMI ES2004a 的前 5 分鐘：標準 1 人、Nemotron 3 人，只有說最多的那位借到）。不用短句再確認（R34）的 wespeaker_v2 另外算：跟存起來的聲紋（離線流程的 community-1）不是同一個模型，比不準。
   4. Nemotron 分滿 8 人、而且標準流程分出更多人時，用標準的結果（R87.3）。
   5. 其他（`assign`、品質檢查、短句再確認）照舊用 turns。
-- 統計（§30.4）：`usage.diarizationNemotron`（照設定用了 Nemotron-3 的次數，轉錄、重新辨識各算一次；評估時指定模型的不算）。後台 `diarization_nemotron`，沒送的當 0（舊版 app、Windows），跟 §61.1 同一個 migration。
-- DEBUG：啟動參數 `-diarizationModel nemotron`；`shiyinctl model start|delete nemotron`、state 的 `models.nemotron`；`voiceprint-eval` 的設定加 `"model": "nemotron"`，輸出同格式（多一個 `model`；沒有聲紋的說話者也列），可以用 `scripts/dev/diarize-der.py` 比。
+- 統計（§30.4）：`usage.diarizationNemotron`（用 Nemotron-3 分完的次數，轉錄、重新辨識各算一次；評估時指定模型的不算）。後台 `diarization_nemotron`，沒送的當 0（舊版 app、Windows），跟 §61.1 同一個 migration。
+- DEBUG：`shiyinctl model start|delete nemotron`、state 的 `models.nemotron`；`voiceprint-eval` 的設定加 `"model": "nemotron"`，輸出同格式（多一個 `model`；沒有聲紋的說話者也列），可以用 `scripts/dev/diarize-der.py` 比。
 
 ## 62. 會議多選、清空垃圾桶（R88）
 
@@ -2910,7 +2910,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 ## 69. 會議結束時倒數自動停止錄音（R95）
 
-- 設定 `autoStopOnMeetingEnd`（預設開），在「錄音與轉錄 → 提醒與快捷鍵」，偵測會議關掉時停用；說明改成「…不會自動開始錄音。會議 app 停止用麥克風時倒數 60 秒，沒按「繼續錄」就停止並轉錄；關掉「自動停止」時只問要不要停止。」
+- 設定 `autoStopOnMeetingEnd`（預設開），設定頁跟 `idleStop` 是同一個開關「自動停止錄音」（§150.3）；關掉時只問要不要停止。
 - `AppModel.showMeetingPrompt(.stop)`：設定開著時 `startMeetingEndCountdown()`：記 `meetingEndDeadline`，每秒看一次（錄音停了就收起），到時還在錄同一場、會議 app 沒有又開始用麥克風（`MeetingDetector.meetingAppActive`）就 `recorder.stop()`，發通知「會議結束，已自動停止錄音」（內文是會議標題）。按「繼續錄」「停止並轉錄」（島、浮動視窗、通知的按鈕）都取消倒數。
 - 錄音島：`showPrompt` 多 `deadline`、`countdown`，訊息用 `TimelineView` 每秒換成「會議好像結束了，N 秒後自動停止錄音」；倒數的提醒到期限才收起（不是 30 秒）。浮動視窗（島關掉、沒有通知權限）寫同一句、不倒數；通知的內文寫「60 秒後自動停止錄音並轉錄」。
 - DEBUG：`-meetingEndCountdownSeconds` 改倒數秒數；`meetingprompts` 多 `countdown`（剩幾秒，沒在倒數是 -1）。
@@ -3074,7 +3074,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 確認：`ConfirmRequest`（標題、說明、確認按鈕的字、是不是刪除類、動作）＋`ConfirmSheet`。`AppModel.activeConfirmation`（`Store/Confirmations.swift`）從原本的狀態（`confirmDeleteFolder`、`confirmDeleteSeries`、`confirmRemovePerson`、`confirmPurge`、`confirmEmptyTrash`、`splitMeetingRequest`、`confirmDelete`）組出來，主視窗只掛一個 `.sheet(item:)`；關掉時 `clearConfirmations()` 全部清掉。同時只會有一個（各自的入口都是使用者一次按一個）。垃圾桶橫幅的「永久刪除」改用 `confirmPurge`，不另外留一份確認。
 - 編輯會議資訊（`EditInfoForm`）從 popover 改成 sheet：標題、會議日期（`DatePicker` 的 `.field` 放進 `sheetFieldBox`）、與會者。
 - 就地編輯用 compact：逐字稿改句子（`.sheet` 的框、內文字級照文字大小）、拆句（文字放進有焦點的框）、紀錄的條目、說話者改名的小視窗（標題 title3 粗體、「不是他」「合併到…」是次要按鈕）、待確認的回答和「收合」「送出」、提問的輸入列、編輯會議紀錄的欄位和「取消」「完成」。
-- 沒有「取消」的彈窗 `SheetHeader(escCloses: true)`：Esc 等於 ✕（目前沒有用到）。
+- 沒有「取消」的彈窗 `SheetHeader(escCloses: true)`：Esc 等於 ✕（共用資料夾的設定、登入帳號、匿名使用統計、只有一顆按鈕的確認）。
 - 匯出的「分享…」改成次要按鈕，分享選單掛在按鈕的 `MenuAnchor` 下面（原本是撐滿整列的系統按鈕）。
 - 頁面的提示條、空白頁的按鈕照舊（R106.5）。
 - DEBUG：`windowshot <視窗 id 或編號> <輸出.png>`（app 自己把視窗畫成圖，螢幕上鎖時也能截彈窗；主視窗的字、側欄畫不出來）、`exportui`、`preview editinfo|replace|rediarize|noteseditor`（桌面層的視窗）。
@@ -3182,28 +3182,25 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 齒輪（R108.1）：主視窗工具列最右邊、「更多」的右邊，按了 `openWindow.settings()`（圖示 `gearshape`，說明「設定（⌘,）」，輔助使用名稱「設定」）。
 - 視窗（D185）：一般的 `Window` 場景（id `settings`），不是 SwiftUI 的 `Settings` 場景；選單列的「設定⋯」、⌘, 用 `CommandGroup(replacing: .appSettings)` 自己接，`openWindow.settings(_:)` 打開。
 - 版面（R108.2）：`NavigationSplitView`，側欄 `List(selection:)`，寬 220（210～260，英文的「Models & Storage」放得下），拿掉側欄的收合鈕；右邊是那一頁的 `Form`（`.grouped`），`navigationTitle` 是那一頁的名稱。視窗 820×620（`.defaultSize`），最小 720×500，可以拉大（`.windowResizability(.contentMinSize)`）。
-- 側欄：每一項是 20×20、圓角 5 的彩色方塊加白色 SF Symbol（同系統設定），分四組（組和組之間空一點，不加標題）。選到的列灰底、字照常（`sidebarSelectableRow`，同主視窗的側欄 R101.4，不用系統青瓷綠的一整塊）：
+- 側欄：每一項是 20×20、圓角 5 的彩色方塊加白色 SF Symbol（同系統設定），分三組（組和組之間空一點，不加標題）。選到的列灰底、字照常（`sidebarSelectableRow`，同主視窗的側欄 R101.4，不用系統青瓷綠的一整塊）：
 
 | 組 | 項目 | 圖示、顏色 | 內容（原本在哪） |
 |---|---|---|---|
-| 1 | 整理工具 | `sparkles`、紫 | 整理工具的選單、狀態、API key、模型、測試、自動整理、檢查聽錯的字、隱私說明（原「整理工具」去掉範本） |
-| 1 | 範本 | `doc.text.fill`、橘 | 範本的清單和編輯（原「整理工具」的範本段，高度跟著視窗） |
-| 2 | 錄音 | `mic.fill`、紅 | 錄音來源、麥克風、權限；提醒與快捷鍵（原「錄音與轉錄」） |
-| 2 | 轉錄 | `waveform`、藍 | 正式轉錄、說話者辨識、即時逐字稿；語言（預設會議語言、中文的字、自動偵測） |
-| 2 | 模型與空間 | `internaldrive.fill`、灰 | 模型清單（下載、刪除）、儲存空間、第二版留下的檔案 |
-| 3 | 說話者 | `person.2.fill`、青 | 記住說話者的聲音、我的聲音、認識的人 |
-| 3 | 詞彙表 | `character.book.closed.fill`、棕 | 詞彙表 |
-| 4 | 一般 | `gearshape.fill`、灰 | 顯示（文字大小、分享畫面時藏起視窗）、重新顯示引導、重建搜尋索引、匿名使用統計 |
-| 4 | AI 工具 | `puzzlepiece.extension.fill`、靛 | 讓 AI 工具讀取會議（MCP） |
-| 4 | 企業伺服器 | `building.2.fill`、藍灰 | 企業伺服器 |
-| 4 | 檢查與更新 | `checkmark.seal.fill`、綠 | 更新、環境檢查 |
+| 1 | 整理工具 | `sparkles`、紫 | 整理工具的選單、狀態、API key、模型、測試、轉錄完自動整理、隱私說明 |
+| 1 | 範本 | `doc.text.fill`、橘 | 範本的清單和編輯（高度跟著視窗） |
+| 2 | 錄音 | `mic.fill`、紅 | 錄音來源、麥克風；提醒、自動停止、錄音島、快捷鍵 |
+| 2 | 轉錄 | `waveform`、藍 | 正式轉錄、即時逐字稿；語言（預設會議語言、中文的字）；說話者（記住聲音、我的聲音、認識的人數） |
+| 2 | 模型與空間 | `internaldrive.fill`、灰 | 模型清單（下載、刪除）、從網址匯入的下載工具和同意、儲存空間、第二版留下的檔案 |
+| 3 | 一般 | `gearshape.fill`、灰 | 顯示（文字大小、分享畫面時藏起視窗、在 Dock 顯示）、更新、環境檢查、疑難排解（重新顯示引導、重建搜尋索引）、匿名使用統計 |
+| 3 | AI 工具 | `puzzlepiece.extension.fill`、靛 | 讓 AI 工具讀取會議（MCP） |
+| 3 | 帳號 | `person.crop.circle.fill`、藍灰 | 拾音雲端、公司的伺服器（§109）、雲端紀錄、iCloud 同步 |
 
 - 搜尋（R108.4）：側欄的 `.searchable`。每一頁有一串關鍵字（就是那一頁項目的名稱，用介面語言；另外加 API key、MCP、快捷鍵這類常用說法），打的字在名稱或關鍵字裡就留那一項；只剩一項時直接選它。
-- 記住頁面（R108.5）：`settingsPage`（UserDefaults，存頁面的代號），預設整理工具。從別處打開設定時指定頁面（`openWindow.settings(_:)` 先寫 `settingsPage` 再打開；已經開著的視窗跟著換，搜尋的字篩掉了那一頁時清掉搜尋）：會議頁、紀錄分頁的「設定整理工具」「打開設定」開整理工具，公司伺服器沒登入時開企業伺服器（`SummarizerProblem.settingsPage`）。
-- 說明文字裡的頁名跟著改（「設定 → 錄音與轉錄」→「錄音」或「模型與空間」、「進階 → 企業伺服器」→「企業伺服器」、「說話者與詞彙」→「說話者」、「進階」→「一般」或「檢查與更新」；使用說明介紹設定各頁的段落照新的十一頁寫）：位置變了，照舊寫會帶錯地方；其他說明文字不變（R108.6）。
-- 程式：原本的 `ProviderSettings`（拿掉範本段）、`TemplateSettings`、`SpeakerSettings`、`GlossarySettings` 直接當一頁；`RecordingSettings`、`AdvancedSettings` 加 `part` 參數（同一份狀態，只畫那一頁的段落），項目和存的鍵都沒變（R108.6）。
-- DEBUG：`preview settings <頁面代號或編號>`（0 整理工具…10 檢查與更新，只當預覽的起始頁，不寫進設定）。
-- Windows：design-windows §11.41（`NavigationView`，同樣十一項、四組、搜尋、記住頁面；圖示是彩色的字、沒有底色方塊，同 Windows 11 的設定）。
+- 記住頁面（R108.5）：`settingsPage`（UserDefaults，存頁面的代號），預設整理工具；以前的代號換成併進去的那一頁（`SettingsPage(stored:)`，§150.6）。從別處打開設定時指定頁面（`openWindow.settings(_:)` 先寫 `settingsPage` 再打開；已經開著的視窗跟著換，搜尋的字篩掉了那一頁時清掉搜尋）：會議頁、紀錄分頁的「設定整理工具」「打開設定」開整理工具，公司伺服器沒登入時開企業伺服器（`SummarizerProblem.settingsPage`）。
+- 說明文字裡的頁名跟著改（「設定 → 錄音與轉錄」→「錄音」或「模型與空間」、「進階 → 企業伺服器」→「企業伺服器」、「說話者與詞彙」→「說話者」、「進階」→「一般」或「檢查與更新」；使用說明介紹設定各頁的段落照現在的頁面寫）：位置變了，照舊寫會帶錯地方；其他說明文字不變（R108.6）。
+- 程式：每一頁是 `Views/Settings/` 裡的一個 view；`RecordingSettings` 有 `part` 參數（錄音、轉錄共用同一份狀態，只畫那一頁的段落）。
+- DEBUG：`preview settings <頁面代號或編號>`（0 整理工具…7 帳號，以前的代號照 §150.6 換；只當預覽的起始頁，不寫進設定）。
+- Windows：design-windows §11.41（`NavigationView`，同樣的項目、分組、搜尋、記住頁面；圖示是彩色的字、沒有底色方塊，同 Windows 11 的設定）。
 
 ## 83. 會議中的畫面：截圖、照片對到時間點（R109，D186～D190）
 
@@ -3428,7 +3425,7 @@ Windows 的做法在 design-windows §11.49。
 
 ### 90.1 全域快捷鍵（R116.6）
 
-- `GlobalHotKey` 多 `micID`（5）、⌃⌥⌘M（`kVK_ANSI_M`）、`micDisplay`、`onMic`、`setMicEnabled`、`isMicRegistered`；錄音開始時跟 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T 一起註冊（設定 `micHotKey`，預設開），停止時取消。設定頁截圖快捷鍵下面一行「錄音中按 ⌃⌥⌘M 暫停或繼續錄麥克風（在其他 app 裡也能用）」。
+- `GlobalHotKey.Key` 的 `mic`（⌃⌥⌘M，`kVK_ANSI_M`）：`GlobalHotKey.apply(recording:)` 在錄音中跟 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T 一起註冊（設定 `micHotKey`，預設開），停止時取消；按下去走 `onPress(.mic)`。設定頁跟其他快捷鍵同一個開關（R181.4、§150.3）。
 - `AppModel.micFromHotKey()`：錄音中而且 `recorder.canPauseMic` → `setMicPaused(!micPaused)`；只有一個音源不做事。都不出聲（D243）。
 - 選單列：錄音中、`micPaused` 時 `menuBarSymbol` 是 `mic.slash.circle.fill`（收音提醒、標記重點的閃一下照舊優先）。
 
@@ -3443,7 +3440,7 @@ Windows 的做法在 design-windows §11.49。
 
 ### 90.3 一開始先暫停麥克風（R116.8，GitHub #55）
 
-- 設定 `micPausedAtStart`（`AppSettings.micPausedAtStart`，預設 false；Windows `settings.json` 同名）。設定頁「錄音來源」段落、麥克風選擇下面一個開關「錄「麥克風＋電腦聲音」時，一開始先暫停麥克風」，下面一行灰字「大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 ⌃⌥⌘M 繼續錄麥克風」。不管預設的錄音來源是什麼都可以打開（錄音按鈕旁的箭頭可以換這一場的來源）。
+- 設定 `micPausedAtStart`（`AppSettings.micPausedAtStart`，預設 false；Windows `settings.json` 同名）。設定頁麥克風選擇下面一個開關「一開始先暫停麥克風」，小字「要說話時按麥克風圖示或 ⌃⌥⌘M。」；錄音來源選「麥克風＋電腦聲音」、或已經打開時才出現（§150.5）。
 - `Recorder.begin`（真的錄音、`startSimulated` 都走這裡）：`isRecording = true`、清掉 `micPaused`／`micPauses` 之後，設定打開、`source == "both"` 而且兩個音源都啟動了，才 `setMicPaused(true)`（`micPauses` 一筆 `start = 0`）。只啟動了一個音源時不暫停（只剩麥克風還暫停就什麼都沒錄到）。
   - 錄音檔的麥克風聲道在音源開始前就設成 0（2026-12-11）：建好 `RecordingWriter`、還沒 `start()` 任何音源時，設定打開、`source == "both"` 就先 `writer.setMicMuted(true)`；最後只啟動了一個音源再 `setMicMuted(false)`。等到上面的 `setMicPaused(true)` 才設的話，麥克風開始後、電腦聲音還在開的那段已經寫進檔案（Windows CI 的模擬錄音是一整塊 0.1 秒，偶發失敗）。只啟動了一個音源時，開頭這一小段麥克風是 0。
 - 提示：`AppModel` 的 `recorder.onStarted` 裡，`recorder.micPaused` 時 `noticeMessage`「麥克風先暫停了：要說話時按麥克風圖示或 ⌃⌥⌘M 繼續錄」（`micHotKey` 關掉時只寫「按麥克風圖示」）。錄音畫面、錄音島、選單列照 §90 顯示暫停中。
@@ -3679,14 +3676,13 @@ ALTER TABLE jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
 
 ### 97.1 放在哪裡
 
-- `TranscriptionOptions.echoCancel`：`AppSettings.echoCancellation`（UserDefaults `echoCancellation`，預設 true）而且會議是 `channels = 'both'`。評估用的 JSON 沒寫是 false。
+- `TranscriptionOptions.echoCancel`：會議是 `channels = 'both'` 就開（一直開著，沒有開關，R181.1）。評估用的 JSON 沒寫是 false。
 - `TranscriptionPipeline.run(audio)`：`echoCancel` 時先 `EchoCanceller.process(audio, to: <暫存資料夾>/echo-free.wav)`（`Task.detached`，`setCancel` 可以取消），階段顯示「消除回音」。
   - 有回音：後面全部讀暫存檔（聲道 0 扣掉回音的麥克風、聲道 1 原本的電腦聲音，16 kHz 16-bit WAV）。所有引擎（Breeze、Qwen3-ASR、macOS 內建、企業伺服器上傳的單聲道）、說話者辨識、分聲道轉錄（§17.3）都用它，不用各自改。
   - 沒有回音、做不出來（讀不到、寫不進去）：照原本的錄音轉錄，只記 log。取消就是取消（回傳 nil）。
   - 暫存資料夾轉完就刪。錄音檔、壓縮成 m4a、播放、匯出都不變（R123.3）。
   - log 只寫有沒有回音、幾個視窗、幾段、花幾秒，不寫聲音內容。
 - 自動停止時只轉錄前段（`AudioTrim.prefix`，§35.3）、企業伺服器改在本機轉（R50.5）：都是同一個 `run`，照樣先消除。
-- 設定「轉錄」：「轉錄前消除喇叭的回音」，下面一行說明（「錄「麥克風＋電腦聲音」時，用喇叭開會的話麥克風也會收到對方的聲音。轉錄前先拿電腦聲音把這些回音扣掉，對方說的話比較不會聽錯；戴耳機、沒有回音時不會改動。錄音檔保留原本的聲音。」），放在「錄音中顯示即時逐字稿」前面。
 
 ### 97.2 找時間差（`EchoCanceller.LagFinder`）
 
@@ -4036,11 +4032,11 @@ Windows 的做法在 design-windows §11.62。
 
 - `AppModel.sidebarMode` 多 `.glossary`。側欄最上面那一組（§60.2）多一列「詞彙」（`character.book.closed`），點了 `sidebarMode = .glossary`；不在設定裡記（同人物，每次打開從會議開始）。在垃圾桶、搜尋中時同樣不顯示這一組。
 - 右邊：`sidebarMode == .glossary` 時顯示 `GlossaryPage`（`Views/GlossaryPage.swift`）：分組的 `Form`（最寬 820、靠左），第一段的標題是「詞彙表」（宋體 26）和一行灰字說明，跟內容一起捲（放在表單外面會被工具列蓋住）。內容是 `GlossaryEditor`：原本 `GlossarySettings` 的本體搬過來（新增欄位、群組、排序、搜尋、勾選、匯入匯出、建議、公司的詞彙、轉錄提示），群組的彈窗用自己的 `sheet(item:)`（同現在）；連結按鈕改成 `borderless`、頁面 `tint` 一般字色，鉛筆、垃圾桶灰色（R128.6）。視窗標題「詞彙表」。側欄那一列的字用 `MeetingLanguage.ui(zh: "詞彙", en: "Glossary")`（「詞彙」在 catalog 是輸入框的 Term）。看著詞彙表時點會議切回會議；側欄的 Return、Delete 不動看不到的那場；資料夾不亮。
-- 設定的「詞彙表」頁（§82 的側欄照舊有這一項）：`GlossarySettings` 只剩一段 `Form`：說明（同上那一句）、「共 N 個詞」、按鈕「打開詞彙表」→ `model.showGlossary()`：`openWindow(id: "main")`、主視窗拿到前景、`sidebarMode = .glossary`。設定的搜尋關鍵字照舊（`詞彙`、`glossary`…）。
-- 帶過來的地方：逐字稿「加進詞彙表」之後的提示、使用說明（`GuideView`）、引導的連結都改成 `model.showGlossary()`（原本打開設定的「詞彙表」頁）。
+- 設定裡沒有「詞彙表」這一頁（R181.11）。`model.showGlossary()`：`openWindow(id: "main")`、主視窗拿到前景、`sidebarMode = .glossary`。
+- 帶過來的地方：逐字稿「加進詞彙表」之後的提示、使用說明（`GuideView`）、引導的連結都是 `model.showGlossary()`。
 - 鍵盤：選到「詞彙」時 ⌘F 讓搜尋框拿到焦點（`FocusState`，同會議列表的搜尋）；`onDeleteCommand` 照現在的勾選刪除（有勾選時）。
-- DEBUG：`sidebar glossary`；`state` 的 `sidebarMode` 多 `glossary`；`openglossary`（等於按設定頁的「打開詞彙表」）。原本對設定頁的 `glossaryfilter`、`glossarysort` 也作用在這一頁。
-- 驗證：DEBUG 版（暫存的 `SHIYIN_HOME`，`seedfixtures` 加幾個詞和群組）`sidebar glossary` 截主視窗（淺色、深色、英文、有公司詞彙時用 `enterprise` 的假伺服器）；設定頁 `preview settings glossary` 看只剩入口；`openglossary` 後 `state` 是 `glossary`。§100.5 的動作（群組、勾選、匯入匯出）在新的頁面重做一次。
+- DEBUG：`sidebar glossary`；`state` 的 `sidebarMode` 多 `glossary`；`openglossary`（`showGlossary()`）、`glossaryfilter`、`glossarysort`。
+- 驗證：DEBUG 版（暫存的 `SHIYIN_HOME`，`seedfixtures` 加幾個詞和群組）`sidebar glossary` 截主視窗（淺色、深色、英文、有公司詞彙時用 `enterprise` 的假伺服器）；`openglossary` 後 `state` 是 `glossary`。§100.5 的動作（群組、勾選、匯入匯出）在新的頁面重做一次。
 
 ## 104. 聲紋不會被帶歪（R130，D218）
 
@@ -4131,7 +4127,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 - 即時逐字稿上方一列（`LiveTranscriptHeader`）：左邊標題「即時逐字稿」（`.songti(16)`，同右邊的「我的筆記」，兩欄的標題對齊）；右邊能翻時是 `TranslationMenu`，下載中、失敗的一行字（`.callout`、secondary）在它左邊。
 - `TranslationMenu`（錄音畫面、會議頁共用）：自己畫的選單（§79，同「版本紀錄」的 `FloatingMenuLabelButton`），按鈕是 `translate` 圖示、字、小的 `chevron.down`，滑過時 `primary` 6% 的圓角底；開著時字是 primary、關著是 secondary（不用強調色）；關著寫「翻譯」，開著寫「翻譯成中文」（目標語言名稱用介面語言）；`iconOnly` 時不放字。內容（`TranslationMenu.entries`）：「翻譯成中文」（開著時打勾）、分隔線、翻譯在上／原文在上／只看翻譯（選到的打勾）。設開關時 `liveTranslationAsked = true`。
-- 設定 → 轉錄的最下面一段「翻譯」：`Toggle("外語會議翻譯成中文")`（同一個 `liveTranslation`，經過 `setTranslation`）、`Picker("顯示方式")`、說明（會議語言跟介面語言不同時錄音中、字幕、會議頁都翻；本機翻、不送出去；粵語沒有）。設定的搜尋：轉錄頁加「翻譯」「顯示方式」，錄音頁加「字幕」。
+- 設定頁沒有翻譯的項目（R181.11）：打開、關掉和顯示方式都在錄音畫面、會議頁的「翻譯」選單。設定的搜尋：錄音頁有「字幕」（快捷鍵那一列）。
 - 每一行（`LiveLineView`）：
   - 翻譯在上：第一行譯文（一般的字、primary），下面原文（`.callout`、secondary）；還沒有譯文時原文用一般的樣子，譯文來了再換。
   - 原文在上：原文一般的字，下面譯文（`.callout`、secondary）。
@@ -4149,7 +4145,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 往回捲（GitHub PR #79）：往上捲就停在那裡看之前的字幕，不會被新的字拉回去；這時最下面固定一行放辨識中的字，照樣一直更新，旁邊有「回到最新」。按它、或自己捲到底，就再跟著最新的；關掉再打開也從最新的開始。離底部 12 點以內（底部的留白，字不會被切到）還算跟著最新，有新的字就自己捲到底（`stickToLatest`，同錄音畫面；只靠 `defaultScrollAnchor` 的話，差一點點沒貼在底部就不會再跟）。`SubtitleLine.recent` 只留從最新一句往回 5 分鐘（`historySeconds`）；正在往回看時，看到的那一句以後的都先留著，上面的字才不會一直不見、畫面往上跳。更早的在錄音畫面看。
 - 滑過時（真的滑鼠）右上角出現「A−」「A+」「✕」（白色 70%、24 pt 的圓形按鈕）：調字的大小（每次 2）、關掉（`subtitleWindow = false`）。
 - `SubtitleView` 只看 `recorder.liveLines`、`volatileText`、`LiveTranslator` 的 `translations`、`volatile`；在自己的視窗裡，主視窗不會跟著重排。
-- 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消；設定頁截圖快捷鍵下面一行「錄音中按 ⌃⌥⌘T 打開或收起字幕視窗（在其他 app 裡也能用）」，`subtitleHotKey` 預設開）。
+- 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消；設定頁跟其他快捷鍵同一個開關，§150.3；`subtitleHotKey` 預設開）。
 - 翻譯和字幕跟著錄音走、不跟著畫面（`Store/LiveTranslation.swift`）：`recorder.onStarted` 開始翻譯、照 `subtitleWindow` 打開字幕；`onLiveFinal` 排新的句子；`onVolatileText` 叫 `noteVolatile`；`onLanguageChange` 用新的語言重新開始；錄音結束時停。開關一律經過 `AppModel.setTranslation`。主視窗關掉、在看別場會議時字幕照樣有翻譯；錄音畫面只放語言下載的 `translationTask`。
 
 ### 106.6 會議頁的逐字稿（`Store/TranscriptTranslation.swift`，D222）
@@ -4931,7 +4927,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 ## 127. 本機只留最近的錄音（R152，D245）
 
-- 設定（共用設定，每台自己的）：`localAudioDays`（0 是關，7／30／90）。帳號頁雲端紀錄那一段、iCloud 同步那一段各一列（同一個設定，兩邊顯示同一個值）。
+- 設定（共用設定，每台自己的）：`localAudioDays`（0 是關，7／30／90）。帳號頁雲端紀錄那一段、iCloud 同步那一段各一個選單「這台電腦留多久的錄音」：全部留著、7 天、30 天、90 天（同一個設定，兩邊顯示同一個值）。
 - 誰會被移走（`LocalAudio.offloadable`，啟動後 30 秒、之後每 6 小時，同資料保留的計時）：會議有一個雲端的 link（`cloud_links`，雲端紀錄或 iCloud），`dirty = 0`、`audio_sha` 有值、`audio_local` 等於這台錄音檔的簽章（大小:修改時間，就是傳上去或從雲端下載的那一份）；`meeting_date` 加天數 ≤ 現在、`audio_used_at`（沒有用 `created_at`）加天數 ≤ 現在；沒有排隊或執行中的工作、不在錄音、編輯會議的畫面沒開著。編輯前的錄音（`audio/edits/`）不動。
 - 移走：`setCloudAudioOffloaded`：`audio_file = ''`、那個 link 的 `audio_local = 'offloaded'`，同一個交易裡把 trigger 標的 `dirty` 設回原本的值（同 `setCloudAudioFile`：這是雲端已經有的那份，不用再傳），最後在同一個交易裡刪錄音檔；刪不掉（檔案被鎖住、沒有權限）時整筆退回、這場這一輪不移走（原本先改資料庫再刪、錯誤不管，刪不掉就留下資料庫沒記的錄音檔；5.7.0 發布前的 code review）。
 - 會議頁：`audio_local` 是 `offloaded` 時，播放條的位置寫「錄音在雲端」＋「下載」（`CloudAudioOffloaded`）。按了把這場的 link 改回 `pending`（`requestCloudAudio`）、叫那一邊同步一輪：沿用背景下載（打開的那場排第一）和「正在從雲端下載錄音…」，下載好就換成播放條。
@@ -5076,7 +5072,7 @@ Windows 的做法在 design-windows §11.78。
 
 - `AppSettings.mediaImportConsent`（Int，同意的說明版本，0 是沒同意）、`mediaImportConsentAt`（ISO 8601）；現在的版本 `MediaImport.consentVersion = 1`。Windows `settings.json` 同名。
 - `LinkImport.Status.needsConsent`：分類是 `.direct`／`.site` 而且版本不夠時。彈窗的狀態區換成說明（R156.3 的四句，分行）、勾選框「我了解並同意」，主要按鈕「同意並繼續」（沒勾停用）。按了寫入版本、時間，接著往下（下載工具或預覽）。
-- 設定「一般」加一段「從網址匯入」：已同意時「已同意使用說明（2026-12-08）」＋「撤回同意」；沒同意時「第一次從網址匯入影片、音檔時會先說明，同意後才能用」。
+- 設定「模型與空間」的「從網址匯入」那一段（跟下載工具 yt-dlp 同一段；沒同意、也沒下載過工具時整段不出現）：已同意時「已同意使用說明（2026-12-08）」＋「撤回同意」；沒同意時「第一次從網址匯入影片、音檔時會先說明，同意後才能用」。
 - 撤回（`AppModel.withdrawMediaImportConsent`）：排隊中、下載中的 `download` 工作都取消。下載工作開始時再看一次同意，沒同意就失敗「已撤回從網址匯入的同意…」（重開 app 時排回去的也一樣）。這時按「重新下載」（`retry`）打開「從網址匯入」帶著網址和這場會議（`LinkImport.retrying`）：彈窗的範本、語言從這一場原本的開始（不換成網站預設的「課堂／演講」）；同意、預覽後按「匯入」用彈窗選的範本、語言重新下載這一場（`retryDownload`），網址改過的話 `source_url` 也改成新的（`setSourceUrl`），不另外建一場。
 
 ### 131.3 yt-dlp（`MediaTool`，R156.4）
@@ -5171,8 +5167,8 @@ Windows 的做法在 design-windows §11.79。
 
 ### 132.4 介面（R157.1、R157.4）
 
-- 「模型與空間」的「模型」那一段最下面一列「下載來源」（選單）：「Hugging Face（官方）」「hf-mirror.com（鏡像）」。下面一行說明：「hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。」
-- 選了就呼叫 `sourceChanged()`。設定頁搜尋的「模型與空間」加關鍵字「下載來源」、Hugging Face、hf-mirror。
+- 「模型與空間」的「模型」那一段最下面一列「下載來源」（選單）。平常不出現（R181.10）：已經選了鏡像、或這次打開拾音之後連不到 Hugging Face（`connectivityFailed`）才有（`ModelSource.showsPicker`）。選項：「Hugging Face（官方）」「hf-mirror.com（鏡像）」。下面一行說明：「hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。」
+- 選了就呼叫 `sourceChanged()`。設定頁搜尋的關鍵字「下載來源」、Hugging Face、hf-mirror 跟那一列一起出現（§150.6）。
 - 提示（`suggestsMirror` 成立時）：在「下載來源」那一列上面加一列，同模型列的排法：標題「連不到 Hugging Face」，下面小字「在中國大陸的話，可以改從 hf-mirror.com 下載。」，右邊按鈕「改用 hf-mirror.com」（＝選單選鏡像）。原本寫成一句，網址在「hf-」後面斷行。
 - Mac `ModelStore.connectivityFailed`（Windows `ConnectivityFailed`）：下載失敗時照錯誤種類設；有模型下載成功、換來源時清掉。
 
@@ -5654,7 +5650,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 
 - `.ready` 的彈窗：標題「拾音 \(版本) 準備好了」；內容是更新內容（`ReleaseNotes.text`，同 §12）加一行「現在重新開啟就會換成新版，會議資料都會保留。也可以先繼續用，下次結束拾音時會自動更新。」；按鈕「重新開啟並更新」（主要）、「稍後」。
 - `restartNow()`：先收起詢問（`prompt = nil`：彈窗已經自己關了，留著的話之後同一版再問時 `onChange` 不會觸發）。錄音、轉錄、整理進行中時不結束，提示「錄音或轉錄、整理結束後再重新開啟；不然結束拾音時也會自動更新」；可以的話記 `relaunchOnQuit = true`，下一輪事件（按鈕所在的彈窗已經收起來）才 `NSApp.terminate`。terminate 回來了表示結束被取消（還有別的彈窗開著）：`relaunchOnQuit` 改回 false、提示先關掉開著的視窗。已經答應結束、只是等轉錄停下來（`terminateLater`）的不算（`AppDelegate.quitAccepted`，第四次 code review）。
-- 設定「進階」的更新那一行：`.ready` 寫「\(版本) 已經下載好，結束拾音時會自動更新」、按鈕「重新開啟並更新」；背景下載中同手動的字和進度條（R169.7）。
+- 設定「一般」的更新那一行：`.ready` 寫「\(版本) 已經下載好，結束拾音時會自動更新」、按鈕「重新開啟並更新」；背景下載中同手動的字和進度條（R169.7）。
 - 主視窗的下載提示（§12 的 `UpdateProgressToast`）只在 `foreground` 時出現；「下載好會自動重新開啟」只在 `relaunch` 時寫。結束時的「更新還在下載」也只問 `foreground` 的（R169.8）。背景下載中、等錄音結束時結束拾音：`updateLastChecked` 改成 24 小時前，下次打開 30 秒後就再檢查、下載（Windows 同，在 `ApplyOnExit`）。
 - 等錄音結束的背景下載，開始下載前再看一次網路和能不能寫入：錄音中換成行動熱點、低數據模式（Windows 計量付費連線），或拾音被搬到不能寫入的資料夾，就不下載、改成先問「可以更新了」；之後的檢查決定先問（行動網路、錄音中手動檢查），背景的迴圈也停掉，不會一邊問一邊下載（R169.4，第十九次 code review）。
 - 等錄音結束的期間又檢查到更新的版本：背景的迴圈每一圈讀最新的那一版（Mac `backgroundManifest`、Windows `backgroundVersion`），不下載舊的。迴圈遇到正在檢查（`.checking`）就等檢查完；檢查回來時、看完網路（最多等 2 秒）時、檢查失敗時已經在下載（別的地方開始了）就不改狀態，不然 `.available`／`.failed` 蓋掉 `.downloading`、會再下載一次；手動檢查遇到的話改成使用者按的（`joinRunningDownload`，Windows `JoinRunningDownload`，第六、八、九、十次 code review）。
@@ -5981,6 +5977,71 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - 標準答案拿掉 `util/login-problem.json`、`util/rejects-schema.json`（沒有要比對的文字了）。
 - 真的 app：DEBUG 版 `-debugToolDirectory` 指到同樣的假腳本、API 用 `fake-llm-server.py`，看會議頁的橫幅、按鈕、通知。
 
+## 150. 設定做減法（R181，D303）
+
+Windows 的做法在 design-windows §11.101。
+
+### 150.1 一直開著的（R181.1）
+
+說話者辨識、消除回音、語言偵測不再讀設定：`TranscriptionOptions.current(language:glossary:channels:…)` 固定 `diarize = true`、錄兩邊時 `echoCancel = true`；`Recorder`、`JobRunner`、引導、啟動時的模型準備、環境檢查都當成開著。以前存的 `diarize`、`echoCancellation`、`autoDetectLanguage`、`diarizationModel` 不讀也不刪：同一份設定，別的版本（還沒更新的、測試版）還在讀。
+
+評估、`TranscriptionOptions` 照舊可以指定（`transcribe-eval` 的 JSON）。
+
+### 150.2 說話者辨識的模型照語言（R181.2）
+
+§61.2。
+
+### 150.3 合在一起的開關（R181.4、R181.5）
+
+存的鍵、讀它們的地方都不變，只有設定頁把幾個鍵畫成一個開關：
+
+| 開關 | 鍵 |
+|---|---|
+| 自動停止錄音 | `autoStopOnMeetingEnd`、`idleStop` |
+| 全域快捷鍵 | `globalHotKey`、`bookmarkHotKey`、`screenshotHotKey`、`micHotKey`、`subtitleHotKey` |
+| 轉錄完成後自動整理 | `autoSummarize`、`correctTranscript` |
+
+- 規則是純函式 `MergedSwitch`（`Services/MergedSwitch.swift`，Windows `Shiyin.Services/MergedSwitch.cs`，兩邊的測試用同樣的例子）：任何一個開著＝開；打開是全部開、關掉是全部關；有開有關時列出關著的那幾個，全開、全關時不列。
+- 畫面 `MergedToggle`：開關、小字；有列出來的就多一行「以前關掉的：截圖 ⌃⌥⌘S」和「全部打開」。每個鍵各自一個 `@AppStorage`，由設定頁的 `body` 讀好、把值（不是 Binding）傳進來：傳 Binding 的話讀的地方在 `MergedToggle` 裡，別的地方改了不會更新。
+- 偵測到線上會議的提醒關著時（`meetingDetection` 是 false），「自動停止錄音」的開、關只看 `idleStop`，小字換成「30 分鐘沒人說話時停止，停止前會先提醒。」，不列「以前關掉的」；寫的時候兩個鍵一起寫。
+- 快捷鍵註冊不了的（被別的 app 佔用）在開關下面一行紅字列出是哪幾組。⌃⌥⌘R 一直註冊著，其他四組錄音中才註冊：打開這一頁、改開關時用 `GlobalHotKey.conflicts(recording:)` 試著註冊，所以沒在錄音也知道。試成功的：現在該註冊著的（⌃⌥⌘R、錄音中的另外四組）留著，那個 app 後來放掉了、拿回來才按得動；其他的馬上放掉。
+
+### 150.4 說話者（R181.11）
+
+「轉錄」頁最下面一段：開關「記住說話者的聲音…」、我的聲音（§56）、「認識的人（N 位）」。N 是有聲音特徵的人數，右邊「全部刪除…」（刪掉全部聲音特徵，會議裡的名字留著）；0 位時不放按鈕，小字說怎麼開始。人數在那一列出現時讀（`reloadPeople()` 掛在那一列上，不掛在會是空的清單上，§21.3 的坑）。
+
+### 150.5 平常不出現的（R181.3、R181.10）
+
+| 項目 | 什麼時候出現 |
+|---|---|
+| 一開始先暫停麥克風 | 錄音來源是「麥克風＋電腦聲音」，或已經打開（來源不是那種時標題寫「錄「麥克風＋電腦聲音」時，一開始先暫停麥克風」：錄音按鈕旁可以換這一場的來源） |
+| 以前關掉的：系統的即時動態 | 系統支援、`liveActivity` 是 false、沒有開「分享畫面時藏起拾音的視窗」（開著時本來就不用）；旁邊「打開」 |
+| 模型的下載來源 | 選了鏡像，或這次打開之後連不到 Hugging Face |
+| Nemotron-3 的模型 | 下載中、下載過 |
+| 從網址匯入 | 同意過，或下載過 yt-dlp |
+| 更新網址 | `updateURL` 存了跟內建不一樣的網址；按「改回內建的」就刪掉那個鍵 |
+
+### 150.6 頁面、搜尋（R181.7、R181.8）
+
+- `SettingsPage(stored:)`：把存的字換成頁面。`speakers` → 轉錄、`status` → 一般、`glossary`、不認得的 → 整理工具。設定視窗、`openWindow.settings(_:)`、`preview settings` 都經過它；存的字不主動改寫，換頁時才寫新的。
+- 搜尋的關鍵字跟著項目走：搬走的（說話者辨識的聲音、我的聲音、更新、環境檢查）在新的那一頁；平常不出現的不放進關鍵字（搜到那一頁卻看不到）。
+- 一頁都對不上時，側欄寫「找不到「…」」，不是空白（R108.4）。
+
+### 150.7 環境檢查（R181.12）
+
+`EnvironmentStatus.check(models:)` 只列跟現在的設定有關的：帳號（登入了才有）、預設會議語言的轉錄模型、語言偵測模型、說話者辨識模型、麥克風權限（還沒問過算正常，第一次錄音時會問）、現在選的整理工具（不整理就不列）。全部正常時設定頁只有一行「都正常」和展開的箭頭；有問題的直接列，後面那行「其他 N 項正常」可以展開。
+
+### 150.8 數字
+
+- 每一版的開關和選單（Mac，數設定頁原始碼裡的 `Toggle`、`Picker`）：3.1 是 10 個、4.0 是 16 個、5.0 是 27 個、5.9 是 40 個、6.3.2 起 41 個，中間沒有拿掉過。
+- 匿名統計（2026-12-01～30，有轉錄的 Mac 397 台、Windows 187 台）：沒有辨識過說話者的 Mac 6 台、Windows 0 台；用過 Nemotron-3 的 Mac 5 台；開過英文會議的 Mac 86 台。其他開關有多少人關過，統計沒有記，看不出來。
+
+### 150.9 驗證
+
+- 單元測試：`MergedSwitchTests`（開、關、只關一部分、全關）、`SettingsPageTests`（以前的代號、每一頁都有關鍵字、平常不出現的不在關鍵字裡）、`DiarizerModelTests`（`languages.json` 每種語言的值都認得、只有英文是 Nemotron-3）、`ModelSource.showsPicker`。
+- 真的 app：用舊版的設定打開（什麼都沒改、關掉說話者辨識／回音／偵測語言、只關截圖快捷鍵、只關會議結束自動停止、只關檢查聽錯的字、選了 Nemotron-3、選了鏡像、改過更新網址），看設定頁和實際的行為；英文會議轉錄一場（模型沒有、下載好、連不到網路）、中文一場。
+- 每一頁淺色、深色、中文、英文、最窄的視窗各截一次；開關和按鈕都按過。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -6040,7 +6101,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D107 | 先辨識說話者，在換人處的安靜點切、每段最長 15 秒、混到第二個人的段照片段再切；跳針用「重試→切半→修剪」、幻覺用「有聲音的秒數限制字數、不一致就丟」處理（§32.4） | 固定 30 秒一段再用重疊量標說話者：一段裡換人就標錯，而 Qwen3-ASR 沒有時間點可以切。整段一次轉（官方最長 20 分鐘）：沒有時間點，說話者標不了；固定 30 秒一段（AISHELL 16.2%、AMI 31.6%）準一點，但一段裡換人就標錯。照說話者片段切：重疊處的話被切掉（AISHELL 22.2%、AMI 45.9%）。短段不加防線：AMI 40%。Qwen3-ForcedAligner 對齊時間：llama.cpp 不支援、要再一個 0.6B 模型。一律加重複懲罰：會傷到真的重複（「對對對」） |
 | D108 | 簡轉繁用 OpenCC 的字表＋自己寫的最長匹配，不帶 OpenCC 程式庫（§32.5） | ICU 的 Hans-Hant：逐字轉，「頭發」「皇後」這類一對多的字會錯。OpenCC 的 C++ 程式庫：還要為 Mac、Windows 各包一次，字表加 100 行程式就夠。TWPhrases 用語替換：辨識結果本來就是說話者的用詞 |
 | D109 | 會議頁六個分頁減成三個：摘要和詳細合成「紀錄」，待確認收成紀錄頂部一條，筆記收進逐字稿（§33.1） | 維持六個：使用者 11 場「筆記」分頁 0 次、「詳細」要切過去才看得到議題，待確認已經能就地回答，獨立分頁變成「要處理的事離內容太遠」。只把筆記拿掉：摘要／詳細分開沒有理由，匯出本來就是一份。待確認改成側邊欄：寬度不夠，而且題目就在它問的紀錄旁邊才對 |
-| D110 | （D184 取代）設定四頁：範本歸整理工具、模型歸轉錄、說話者和詞彙合一頁、儲存空間歸進階（§33.3） | 維持七頁：一般人只會碰整理工具和錄音，七個分頁讓設定看起來很難。減少設定項目：每個開關都有人用（分聲道等本來就沒有開關），只搬不刪。模型清單留在「儲存空間」：使用者找「要不要下載模型」會去找「轉錄」，不會去找「儲存空間」 |
+| D110 | （D184、D303 取代）設定四頁：範本歸整理工具、模型歸轉錄、說話者和詞彙合一頁、儲存空間歸進階（§33.3） | 維持七頁：一般人只會碰整理工具和錄音，七個分頁讓設定看起來很難。減少設定項目：每個開關都有人用（分聲道等本來就沒有開關），只搬不刪。模型清單留在「儲存空間」：使用者找「要不要下載模型」會去找「轉錄」，不會去找「儲存空間」 |
 | D111 | 引導三步，整理工具先問「你平常用哪個 AI？」再列選項，費用寫成一句話（§33.4） | 五步：歡迎頁沒有資訊、下載模型不需要人做決定。七個選項平鋪：一般人不知道 CLI 和 API 的差別、也不知道要不要錢。精確的費用數字：價格會變，寫區間就夠；估法：一小時中文會議約 1.2 萬字≈1.5 萬 token 輸入、3 千 token 輸出，Claude Sonnet（$3／$15 per M）約 US$0.09≈NT$3，Gemini、OpenAI 更低，所以寫「通常不到台幣 10 元（2026-10 估）」 |
 | D112 | 整理工具「準備好了沒」只用不花額度的檢查（找得到 CLI 和登入狀態、鑰匙圈有沒有 key、網址和模型），看不出登入狀態時當作準備好；測試請求只在引導和設定頁設定好的時候送一次（§34.1） | 每次整理前送一個測試請求：多花額度和十幾秒，而且失敗的原因跟真的整理一樣，不如直接整理。不檢查、失敗再說（4.0 的做法）：第一場會議就失敗，統計看到 6 台一次都沒成功。看不出登入狀態時當作沒準備好：舊版 CLI 沒有 `auth status` 的人會被擋住，卻其實能用。引導裡沒設定好就不能按下一步：不想現在設定的人卡住，R35 本來就允許「之後再設定」 |
 | D113 | 設定問題的失敗之後暫停自動整理，只記在記憶體，用整理工具設定的指紋判斷要不要解除（§34.4） | 存進 UserDefaults：設定跟使用者的拾音、DEBUG 版共用，測試會留下殘值；重開 app 才多失敗一次可以接受。每次改設定的地方都呼叫解除：入口太多（設定頁、引導、DEBUG、Windows 的設定檔），漏一個就一直暫停。自動重試：設定問題重試也不會好 |
@@ -6112,7 +6173,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D181 | 跨切口的句子看中點決定留或刪；我的筆記一律留下，時間移到切口（§81.1） | 照時間把句子切成兩半：轉錄沒有每個字的時間，切不準。筆記在刪掉的段落裡就刪：筆記是使用者自己寫的，不該因為裁錄音不見 |
 | D182 | 合併時留下打開編輯畫面的那場，另一場複製過來後移到垃圾桶（§81.4） | 合併成新的第三場：原本兩場的連結、資料夾、提醒事項都斷掉。把另一場的資料搬過來：垃圾桶裡那場變成空殼，還原時要一筆一筆搬回去 |
 | D183 | 編輯畫面是 sheet（§81.5） | 獨立的視窗：編輯時同一場會議可能在別的地方被改（開始整理、改名、移到垃圾桶），要處理衝突；sheet 期間這場會議不會有其他操作 |
-| D184 | 設定改成側欄十一項（§82），取代 D110 的四個分頁 | 保留四頁、只整理版面：「錄音與轉錄」「進階」兩頁還是很長要一直捲，模型清單、環境檢查這種長的東西跟常用開關擠在一起。D110 怕「七個分頁看起來很難」是因為上方的分頁一字排開；側欄分組、每項有圖示，十一項也好找，每頁短，加上搜尋 |
+| D184 | 設定改成側欄（§82；當時十一項，現在八項，D303），取代 D110 的四個分頁 | 保留四頁、只整理版面：「錄音與轉錄」「進階」兩頁還是很長要一直捲，模型清單、環境檢查這種長的東西跟常用開關擠在一起。D110 怕「七個分頁看起來很難」是因為上方的分頁一字排開；側欄分組、每項有圖示，十一項也好找，每頁短，加上搜尋 |
 | D185 | 設定用一般的 `Window` 場景（§82） | SwiftUI 的 `Settings` 場景：視窗沒有可以拉大的樣式，`.windowResizability(.contentMinSize)`、內容給最大尺寸、自己補 `styleMask` 都會被改回去（macOS 26 實測），R108.5 的「可以拉大」做不到。代價：選單列的「設定⋯」、⌘, 要自己接，視窗會出現在「視窗」選單 |
 | D186 | 畫面放在 `documents`，加一欄 `at`（§83.1） | 另開一張表：存檔、文字辨識、永久刪除、合併時複製、封包都要再寫一次（Mac、Windows 各一份）。畫面跟參考文件不同的地方（有時間、顯示在逐字稿、送圖片）都看 `at`，「文件」選單和參考文件的長度分配只看 `at IS NULL` 的，原本的行為不變 |
 | D187 | 截圖用 ScreenCaptureKit 截游標所在的整個螢幕、排除拾音自己（§83.2；使用者選了截整個螢幕） | 每次框選範圍：比較精準，但開會中多一個動作，使用者選了一鍵截。`screencapture` 指令：排除不了拾音自己的視窗，權限也算在拾音身上。`CGWindowListCreateImage`：macOS 15 起不能用。只截會議 app 的視窗：分享的畫面不一定在會議 app 裡（投影片放映、另一個螢幕），也要多判斷哪個是會議 app |
@@ -6143,7 +6204,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D214 | 輸出裝置變了：電腦聲音照聚合裝置的取樣率解讀、當場換格式；麥克風照舊用系統的聚合裝置，只有輸出那邊變了時重新開始但不算次數（§50.5、R74.7、R74.8；GitHub #33、#34。麥克風的部分 D228 改掉） | 麥克風指定那一支、不用系統的聚合裝置：輸出變了 engine 不會停（實測），但麥克風和輸出取樣率不同時開不起來（-10868，`InitializeActiveNodesInInputChain`），藍牙耳機通話模式正是這樣，改格式也不行（-10865）。麥克風改用 AUHAL 或 IO proc 自己收：輸出完全不影響，但整個收音路徑換掉，藍牙麥克風（#8 修過的那些情況）在這台沒辦法驗。電腦聲音在格式變了時重新連接：會斷一下、一直切換時又變成「一直在重新連接」；只看 tap 的格式：實測 tap 一直回報 48k |
 | D215 | 紀錄的每一段放進卡片、時間點靠右成一欄灰字，強調色只給正在播放的那一條（§101、R127；2026-11-29 使用者選的） | 時間點接在句尾（原本）：每行停在不同位置、一頁幾十個青瓷綠，眼睛不知道先看哪裡。時間點放左邊（像逐字稿）：紀錄的主角是內容，時間點在前面會搶先，每一條也變窄。只改灰色、不加卡片：右邊照樣不齊 |
 | D216 | 會議頁的工具列不畫玻璃膠囊（`sharedBackgroundVisibility(.hidden)`）、分頁改成文字按鈕，青瓷綠只留給要引人注意的狀態（§102、R128；使用者選了「安靜頁首」） | macOS 26 預設的膠囊：大顆、比內容搶眼，使用者說的「太原版」。整個工具列拿掉、標題畫進內容：要自己處理拖曳視窗、全螢幕、側欄按鈕，跟其他 Mac app 不一樣。兩層分頁合成一層：畫面最乾淨，但使用者習慣的三個分頁會變（使用者沒選） |
-| D217 | 詞彙表搬到主視窗的側欄，設定頁只留說明和「打開詞彙表」（§103、R129） | 兩邊都放完整的一份：同一個畫面兩處維護。只留在設定：詞彙一多（GitHub #31 有 150 個）、又有群組，在設定視窗裡太擠；設定是偶爾調一次的地方，詞彙是常常加、常常查的 |
+| D217 | 詞彙表搬到主視窗的側欄（§103、R129；設定頁留的入口後來也拿掉，D303） | 兩邊都放完整的一份：同一個畫面兩處維護。只留在設定：詞彙一多（GitHub #31 有 150 個）、又有群組，在設定視窗裡太擠；設定是偶爾調一次的地方，詞彙是常常加、常常查的 |
 | D218 | 「不要用這段聲音」記在說話者上（`speakers.learn_voice`），重新辨識說話者時重算（§104、R130） | 只刪聲紋、不記下來：再改一次名字、套用建議又學回去。另外一張「不要學」的表：說話者重新辨識之後編號對不上 |
 | D219 | 即時翻譯用 macOS 內建的 Translation，只顯示、不存；只有 Mac（§106、R132） | 帶開源的翻譯模型：要另外下載幾百 MB，只有 Windows 才需要。用整理工具翻：要送出去、要錢、一句一句叫太慢。存起來：錄完的正式逐字稿跟即時逐字稿的句子對不上，存了也沒地方用 |
 | D220 | 拾音雲端和公司的伺服器用同一個 `EnterpriseServer`、同一套 API，同時只能登入一個（§109.1、R136） | 雲端另寫一套：轉錄、整理、分享、從網址匯入都要兩份，修一次要修兩邊；同時登入兩個：每個功能都要選送哪邊，而且公司的會議可能誤送到雲端（使用者要求公司的東西完全不經過雲端） |
@@ -6226,3 +6287,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D298 | 改到一半的那一條紀錄：存成草稿、接回來接著改；同一場只能有一條沒存的，去改別條時帶回那一條（R20.6、R85.9、§74、§60.2，2026-12-30） | 換走就自動存成紀錄：只打了一半的字變成會議紀錄，還多一個版本，同步到別台。每一條各留各的草稿、可以同時改好幾條：畫面上好幾個沒存的框，哪些存了分不出來。只記第幾條：中間重新整理過、改過說話者的名字就接錯條，所以連那時的整份紀錄一起存。跟著雲端同步：草稿是這台電腦打到一半的，別台看到會以為已經改了 |
 | D299 | 登入失效、帳號被停用只認伺服器自己說的（帶 `kind`）；沒有 `kind` 的 401、403 當成暫時連不上，登入留著（R49.4、§36.2，2026-12-30） | 看狀態碼就登出（原本）：公司防火牆、飯店網路的登入頁、Cloudflare 的驗證頁都回 401、403，碰到一次就把存著的登入刪掉，換回正常的網路也回不來。連續幾次才登出：被擋一個下午照樣登出。看回應是不是網頁、帶什麼標頭：每一種擋法都不一樣，猜不完（同 D297）。前提查過：公司的伺服器和雲端從第一版起，給 app 的 401、403 都帶 `kind`；轉送的模型回 401、403 時改回 502 |
 | D302 | 雲端紀錄同步時，一場有問題不擋其他場：記下來、換下一場，下一輪排最後；同一段連三場都失敗才停那一段（§117.3，2026-12-30） | 伺服器回錯誤就整輪停（原本，Mac、Windows 都是）：有一場的錄音在雲端壞了，排在它後面的錄音都下載不到，拉內容、上傳、刪除也一樣，每 5 分鐘停在同一場。照封包打不開的，三次之後不再試：伺服器的問題會修好，不再試的要重開拾音才會補上。不管連幾場失敗都試完：伺服器整個有問題時，每一輪幾百場一場一場打。只看錯誤是不是逾時就停：一場的檔案大、慢，跟整個斷線分不出來，所以多問一次用量。整場一起不再試（原本推和下載錄音共用一份名單）：錄音下載不了的，改的字也不傳了；換過錄音、重新轉錄過也不會再試。伺服器說不收（授權到期、放不下）也當成那一場的錯：每一輪每一場都打包、轉錄音，最後寫的是「N 場沒辦法同步」，看不出要找管理者 |
+| D303 | 設定做減法：穩定的一直開著、同類的開關合成一個、用得到才出現（R181、§150；2026-12-31 使用者：「上線穩定後，如果好用就默認開啟，不一定要開關」「可以整合就整合」） | 照舊只搬位置、不拿掉（D110、R108.6）：兩個半月從 10 個變 41 個，常用的找不到。把不常用的收進「進階」：一樣多，只是換地方放。合併時把只關掉一部分的人全部打開或全部關掉：快捷鍵關掉的那一組多半是跟別的 app 撞到，打開會搶走；全部關掉又少了他在用的。把合併的存成一個新的鍵、換掉舊的：更新前後的版本（還有測試版）讀同一份設定，會互相蓋掉。以前關掉即時動態的也打開：分享整個螢幕時對方看得到，不能替他打開。說話者辨識的模型留選單、預設改成照語言：多一個要解釋的選單，而會手動選的只有 5 台 |

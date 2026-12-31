@@ -14,8 +14,9 @@ extension JobRunner {
             let samples = try await AudioDecoder.decode(meeting.audioURL)
             guard isStillRunning(job) else { return }
             let report: @Sendable (Double) -> Void = { [weak self] value in Task { @MainActor in self?.setProgress(value, lane: lane) } }
-            let minSpeakers = meeting.minSpeakers
-            let task = Task { try await Diarizer.diarize(samples: samples, minSpeakers: minSpeakers, onProgress: report) }
+            let (language, minSpeakers) = (meeting.meetingLanguage, meeting.minSpeakers)
+            onDiarizationModelNeeded?(language)
+            let task = Task { try await Diarizer.diarize(samples: samples, language: language, minSpeakers: minSpeakers, onProgress: report) }
             running[lane]?.cancelAction = { task.cancel() }
             let output = try await task.value
             guard isStillRunning(job) else { return }

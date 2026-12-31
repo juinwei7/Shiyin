@@ -24,6 +24,7 @@
     "qwen": "Chinese",
     "traditional": true
    },
+   "diarization": "standard",
    "spaced": false,
    "whisperPrompt": {
     "base": "以下是繁體中文的工作會議錄音，會夾雜英文專有名詞。",
@@ -96,6 +97,7 @@
     "qwen": "English",
     "traditional": false
    },
+   "diarization": "nemotron",
    "spaced": true,
    "whisperPrompt": {
     "base": "The following is a recording of a work meeting.",
@@ -162,6 +164,7 @@
     "qwen": "Japanese",
     "traditional": false
    },
+   "diarization": "standard",
    "spaced": false,
    "whisperPrompt": {
     "base": "以下は仕事の会議の録音です。",
@@ -231,6 +234,7 @@
     "qwen": "Cantonese",
     "traditional": true
    },
+   "diarization": "standard",
    "scriptFixes": [
     {
      "from": "系",
@@ -366,6 +370,7 @@
     "qwen": "Korean",
     "traditional": false
    },
+   "diarization": "standard",
    "spaced": false,
    "whisperPrompt": {
     "base": "다음은 업무 회의 녹음입니다.",

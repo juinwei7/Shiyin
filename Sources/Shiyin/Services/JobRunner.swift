@@ -57,6 +57,8 @@ final class JobRunner {
     @ObservationIgnored var onMoreReview: ((Int64, Int) -> Void)?
     /// 有這個語言的會議要轉錄、模型還沒下載：開始下載（這一場先用 macOS 內建，design §21.17）。AppModel 接到 ModelStore
     @ObservationIgnored var onModelNeeded: ((MeetingLanguage) -> Void)?
+    /// 要分說話者了：這個語言用的模型還沒下載就在背景下載（R181.2），這一場不等它。AppModel 接到 ModelStore
+    @ObservationIgnored var onDiarizationModelNeeded: ((MeetingLanguage) -> Void)?
     /// 連不上企業伺服器太久，自動改在這台電腦轉錄了（R93）：AppModel 發通知
     @ObservationIgnored var onServerFallback: ((Meeting) -> Void)?
 

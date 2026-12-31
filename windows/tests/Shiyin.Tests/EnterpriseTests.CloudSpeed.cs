@@ -65,7 +65,6 @@ public sealed partial class EnterpriseTests
         fake.Minutes = (12, 120);
         settings.Set(AppSettings.TranscriptionEngineKey, "system");
         settings.Set(AppSettings.ProviderKey, "none");
-        settings.Set(AppSettings.DiarizeKey, false);
     }
 
     (AppDatabase Db, JobRunner Runner, long Id) Transcribing(EnterpriseServer server, ISpeechEngines engines, double seconds = 4)

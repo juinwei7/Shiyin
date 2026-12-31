@@ -1140,6 +1140,57 @@
         }
       }
     },
+    "中文、英文會議用，中英夾雜、專有名詞比較準。在這台電腦上跑，不連網，約 1.7 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings; better with mixed Chinese-English and proper nouns. Runs on this PC with no network access. About 1.7 GB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文会议用，中英夹杂、专有名词比较准。在这台电脑上跑，不连网，约 1.7 GB。"
+          }
+        }
+      }
+    },
+    "中文、英文會議用，多人會議比較不會漏字。在這台電腦上跑，不連網，約 2.5 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings; drops fewer words when several people talk. Runs on this PC with no network access. About 2.5 GB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文会议用，多人会议比较不会漏字。在这台电脑上跑，不连网，约 2.5 GB。"
+          }
+        }
+      }
+    },
+    "中文、英文會議用，大陸口音、多人會議比較不會漏字。在這台電腦上跑，不連網，約 2.5 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings; drops fewer words with mainland Mandarin accents and when several people talk. Runs on this PC with no network access. About 2.5 GB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文会议用，大陆口音、多人会议比较不会漏字。在这台电脑上跑，不连网，约 2.5 GB。"
+          }
+        }
+      }
+    },
     "之前匯入的那份還在。取代的話，舊的那份會移到垃圾桶，30 天內可以還原；你在那份改過的地方不會帶過來。": {
       "extractionState": "manual",
       "localizations": {
@@ -1238,23 +1289,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "之后随时可以从系统托盘或设置的“高级”再打开使用说明。"
-          }
-        }
-      }
-    },
-    "也可以在側欄的「人物」管理": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can also manage them under People in the sidebar."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "也可以在侧边栏的“人物”管理"
           }
         }
       }
@@ -1633,23 +1667,6 @@
         }
       }
     },
-    "全域快捷鍵 Ctrl+Alt+Shift+R：在其他 app 裡也能開始或停止錄音": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global shortcut Ctrl+Alt+Shift+R: start or stop recording from any app"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局快捷键 Ctrl+Alt+Shift+R：在其他 app 里也能开始或停止录音"
-          }
-        }
-      }
-    },
     "公司的伺服器還沒登入或登入已失效，請到設定 → 企業伺服器登入": {
       "extractionState": "manual",
       "localizations": {
@@ -1867,23 +1884,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除云端上的记录失败"
-          }
-        }
-      }
-    },
-    "到「設定 → 說話者 → 我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Record your own voice in Settings → Speakers → My voice (read the passage on screen for about 20 seconds), and Shiyin recognizes you from your first meeting: a speaker who sounds like you gets your name, or Shiyin asks you in the questions to confirm when it isn't sure. The recording is used only to work out your voice profile and is deleted right after."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "到“设置 → 说话人 → 我的声音”录一段自己的声音（照着画面上的文字念约 20 秒），第一场会议就认得你：声音像你的说话人会直接带入你的名字，没把握时在待确认问你。录音只用来算声音特征，算完就删掉。"
           }
         }
       }
@@ -2381,6 +2381,23 @@
         }
       }
     },
+    "在其他 app 裡也能用：%@ 開始或停止、%@ 標記重點、%@ 暫停麥克風。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work in any app: %1$@ start or stop, %2$@ bookmark, %3$@ pause the microphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在其他 app 里也能用：%@ 开始或停止、%@ 标记重点、%@ 暂停麦克风。"
+          }
+        }
+      }
+    },
     "在打開的網頁登入，登入完會回到拾音": {
       "extractionState": "manual",
       "localizations": {
@@ -2445,23 +2462,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "回收站里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑；关掉开关就读不到了。"
-          }
-        }
-      }
-    },
-    "大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄麥克風。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For meetings where others do most of the talking: recording starts with computer audio only. When you want to speak, click the microphone icon or press Ctrl+Alt+Shift+M to resume the microphone."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 Ctrl+Alt+Shift+M 继续录麦克风。"
           }
         }
       }
@@ -2814,23 +2814,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从对话内容猜到 %lld 位说话人的名字"
-          }
-        }
-      }
-    },
-    "快捷鍵沒有回應": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The shortcut didn't respond"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快捷键没有回应"
           }
         }
       }
@@ -4083,23 +4066,6 @@
         }
       }
     },
-    "替說話者取名時，拾音會記下這個人的聲音特徵。之後的會議認出同一個人，就自動帶入名字並標「自動」，不對可以改。聲音特徵只存在這台電腦的資料庫，不會上傳，也不會放進匯出的 .shiyin 封包。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When you name a speaker, Shiyin saves that person's voice features. When it recognizes the same person in a later meeting, it fills in the name and marks it Auto; you can change it if it's wrong. Voice features stay in the database on this PC — never uploaded and never included in exported .shiyin packages."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "替说话人取名时，拾音会记下这个人的声音特征。之后的会议认出同一个人，就自动带入名字并标“自动”，不对可以改。声音特征只存在这台电脑的数据库，不会上传，也不会放进导出的 .shiyin 文件包。"
-          }
-        }
-      }
-    },
     "會參考詞彙表，中英夾雜、專有名詞比較準；需要下載約 1.7 GB 的模型。日文會議改用 Whisper large-v3-turbo（574 MB）。": {
       "extractionState": "manual",
       "localizations": {
@@ -4117,23 +4083,6 @@
         }
       }
     },
-    "會參考詞彙表，多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your glossary; fewer dropped words and homophone errors than Breeze in multi-speaker meetings. An open-source model from Alibaba that runs entirely on this PC without network access; output is converted to Taiwanese Traditional Chinese. Downloads about 2.5 GB of model files plus the llama.cpp program."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会参考词汇表，多人会议的漏字和同音字比 Breeze 少；阿里巴巴开源的模型，全程在这台电脑上跑、不连网，输出会转成台湾繁体；需要下载约 2.5 GB 的模型和 llama.cpp 的可执行文件。"
-          }
-        }
-      }
-    },
     "會參考詞彙表，多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。日文會議改用 Whisper large-v3-turbo（574 MB）。": {
       "extractionState": "manual",
       "localizations": {
@@ -4147,23 +4096,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "会参考词汇表，多人会议的漏字和同音字比 Breeze 少；阿里巴巴开源的模型，全程在这台电脑上跑、不连网，输出会转成台湾繁体；需要下载约 2.5 GB 的模型和 llama.cpp 的可执行文件。日文会议改用 Whisper large-v3-turbo（574 MB）。"
-          }
-        }
-      }
-    },
-    "會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your glossary; fewer dropped words and homophone errors than Breeze with mainland Mandarin accents and in multi-speaker meetings. An open-source model from Alibaba that runs entirely on this PC without network access. Downloads about 2.5 GB of model files plus the llama.cpp program."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会参考词汇表，大陆口音、多人会议的漏字和同音字比 Breeze 少；阿里巴巴开源的模型，全程在这台电脑上跑、不连网；需要下载约 2.5 GB 的模型和 llama.cpp 的可执行文件。"
           }
         }
       }
@@ -4916,40 +4848,6 @@
         }
       }
     },
-    "沒辦法註冊 Ctrl+Alt+Shift+R：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't register Ctrl+Alt+Shift+R: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没办法注册 Ctrl+Alt+Shift+R：%@"
-          }
-        }
-      }
-    },
-    "沒辦法註冊快捷鍵（錯誤代碼 %lld）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't register the shortcut (error %lld)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没办法注册快捷键（错误代码 %lld）"
-          }
-        }
-      }
-    },
     "沒辦法讀取「%@」（Media Foundation 錯誤代碼 0x%@）": {
       "extractionState": "manual",
       "localizations": {
@@ -5273,23 +5171,6 @@
         }
       }
     },
-    "移除「%@」（會議裡的名字留著）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove “%@” (names in meetings are kept)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除“%@”（会议里的名字留着）"
-          }
-        }
-      }
-    },
     "移除「%@」？": {
       "extractionState": "manual",
       "localizations": {
@@ -5477,6 +5358,23 @@
         }
       }
     },
+    "聲音特徵只存在這台電腦，不會上傳。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice features stay on this PC and are never uploaded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音特征只存在这台电脑，不会上传。"
+          }
+        }
+      }
+    },
     "自動加入的條件也會刪掉。": {
       "extractionState": "manual",
       "localizations": {
@@ -5490,6 +5388,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动加入的条件也会删掉。"
+          }
+        }
+      }
+    },
+    "藍牙耳機連著時，系統預設可能變成耳機的麥克風，現場會議請選這台電腦的麥克風。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When Bluetooth headphones are connected, the system default may switch to their microphone. For in-person meetings, choose this PC's microphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙耳机连着时，系统默认可能变成耳机的麦克风，现场会议请选这台电脑的麦克风。"
           }
         }
       }
@@ -5637,19 +5552,19 @@
         }
       }
     },
-    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Enter 加入（可以一次貼上好幾個）；點一下選、Ctrl 或 Shift 點選好幾個一起加到群組或刪除，按兩下或 F2 直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。錄「麥克風＋電腦聲音」時，設定的「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。設定的「詞彙表」頁有「打開詞彙表」。": {
+    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Enter 加入（可以一次貼上好幾個）；點一下選、Ctrl 或 Shift 點選好幾個一起加到群組或刪除，按兩下或 F2 直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. Type in the box at the top to find a term, and press Enter to add it if it isn't there (you can paste several at once). Click to select, Ctrl- or Shift-click to select several and add them to a group or delete them, and double-click or press F2 to edit; import and export are in the ⋯ at the top right. Transcription puts the terms related to each meeting first. When recording “Microphone + computer audio”, the “Remove speaker echo before transcribing” setting removes the other side's voice that the microphone picked up. The Glossary page in Settings has an Open Glossary button."
+            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. Type in the box at the top to find a term, and press Enter to add it if it isn't there (you can paste several at once). Click to select, Ctrl- or Shift-click to select several and add them to a group or delete them, and double-click or press F2 to edit; import and export are in the ⋯ at the top right. Transcription puts the terms related to each meeting first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。在上面的框打字就能找，没有的词按 Enter 加入（可以一次粘贴好几个）；点一下选、Ctrl 或 Shift 点击好几个一起加到分组或删除，按两下或 F2 直接改；导入导出在右上角的“⋯”。转写时会先放跟这场会议有关的词。录“麦克风＋电脑声音”时，设置的“转写前消除扬声器的回音”会先扣掉麦克风录到的对方声音。设置的“词汇表”页有“打开词汇表”。"
+            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。在上面的框打字就能找，没有的词按 Enter 加入（可以一次粘贴好几个）；点一下选、Ctrl 或 Shift 点击好几个一起加到分组或删除，按两下或 F2 直接改；导入导出在右上角的“⋯”。转写时会先放跟这场会议有关的词。"
           }
         }
       }
@@ -6635,23 +6550,6 @@
         }
       }
     },
-    "這組快捷鍵已經被別的 app 用了": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Another app is already using this shortcut"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这组快捷键已经被别的 app 用了"
-          }
-        }
-      }
-    },
     "通常幾分鐘就好。": {
       "extractionState": "manual",
       "localizations": {
@@ -6669,19 +6567,19 @@
         }
       }
     },
-    "速度快很多，下載也小；但不參考詞彙表，英文專有名詞、人名比較容易錯。": {
+    "速度快很多，下載也小；不參考詞彙表，專有名詞和人名比較容易錯。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Much faster with a small download, but it ignores the glossary, so English terms and names are more often wrong."
+            "value": "Much faster, with a small download. Doesn't use the glossary, so proper nouns and names are more often wrong."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "速度快很多，下载也小；但不参考词汇表，英文专有名词、人名比较容易错。"
+            "value": "速度快很多，下载也小；不参考词汇表，专有名词和人名比较容易错。"
           }
         }
       }
@@ -6737,19 +6635,19 @@
         }
       }
     },
-    "遇到問題，可以從設定的「檢查與更新」選「回報問題…」，會附上版本和環境（不含會議內容）。": {
+    "遇到問題，可以到「設定 → 一般」選「回報問題…」，會附上版本和環境（不含會議內容）。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If something goes wrong, choose Report a problem… in Settings → Status & Updates; it includes the version and environment (no meeting content)."
+            "value": "If something goes wrong, choose Report a problem… in Settings → General; it includes the version and environment (no meeting content)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "遇到问题，可以从设置的“检查与更新”选“反馈问题…”，会附上版本和环境（不含会议内容）。"
+            "value": "遇到问题，可以到“设置 → 一般”选“反馈问题…”，会附上版本和环境（不含会议内容）。"
           }
         }
       }
@@ -6941,23 +6839,6 @@
         }
       }
     },
-    "錄線上會議時選「麥克風＋電腦聲音」：你的聲音和對方的聲音會分別錄在左右聲道。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For online meetings choose “Microphone + computer audio”: your voice and the other side are recorded on the left and right channels."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录线上会议时选“麦克风＋电脑声音”：你的声音和对方的声音会分别录在左右声道。"
-          }
-        }
-      }
-    },
     "錄線上會議（Zoom、Meet、Teams）對方的聲音。Windows 不用另外允許，錄音時選「麥克風＋電腦聲音」就好。": {
       "extractionState": "manual",
       "localizations": {
@@ -7005,57 +6886,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音上传没有完成，请稍后再试"
-          }
-        }
-      }
-    },
-    "錄音中在螢幕上方正中間顯示錄音的時間和提醒，全螢幕開會、分享畫面時也看得到，分享畫面拍不到它。偵測到線上會議時的「要開始錄音嗎？」也在這裡。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While recording, the elapsed time and alerts appear at the top center of the screen. You can see it in full-screen meetings and while sharing your screen, and screen sharing doesn't capture it. “Start recording?” for online meetings shows up here too."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中在屏幕上方正中间显示录音的时间和提醒，全屏开会、分享画面时也看得到，分享画面拍不到它。检测到线上会议时的“要开始录音吗？”也在这里。"
-          }
-        }
-      }
-    },
-    "錄音中按 Ctrl+Alt+Shift+B 標記重點（在其他 app 裡也能用）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While recording, press Ctrl+Alt+Shift+B to mark a highlight (works in any app)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中按 Ctrl+Alt+Shift+B 标记重点（在其他 app 里也能用）"
-          }
-        }
-      }
-    },
-    "錄音中按 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（在其他 app 裡也能用）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Press Ctrl+Alt+Shift+M while recording to pause or resume the microphone (works in other apps too)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中按 Ctrl+Alt+Shift+M 暂停或继续录麦克风（在其他 app 里也能用）"
           }
         }
       }
@@ -7145,57 +6975,6 @@
         }
       }
     },
-    "錄音按鈕旁的箭頭、錄音畫面的麥克風名稱也可以換麥克風。藍牙耳機連著時，Windows 可能自動改用耳機的麥克風，人不在旁邊就錄不到現場的聲音。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can also switch microphones from the arrow next to Record or by clicking the microphone name while recording. If a Bluetooth headset is connected, Windows may switch to its microphone, which won't pick up the room if you're not near it."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音按钮旁的箭头、录音画面的麦克风名称也可以换麦克风。蓝牙耳机连着时，Windows 可能自动改用耳机的麦克风，人不在旁边就录不到现场的声音。"
-          }
-        }
-      }
-    },
-    "錄音會送到 %@（公司的伺服器）轉錄，轉完就刪；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recordings are sent to %@ (your company's server) for transcription and deleted afterwards; speakers are identified on the server too, and voiceprints stay on this computer. Uses the glossary. If the server can't be reached, Shiyin waits, or you can transcribe on this computer instead."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音会送到 %@（公司的服务器）转写，转完就删；说话人识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。连不上时会等，也可以改在这台电脑转写。"
-          }
-        }
-      }
-    },
-    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。忙碌時會等，也可以改在這台電腦轉錄。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speakers are also recognized on the server, and voiceprints stay on this computer. Uses the glossary. If it's busy it waits, or you can transcribe on this computer instead."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟；说话人识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。忙碌时会等，也可以改在这台电脑转写。"
-          }
-        }
-      }
-    },
     "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。": {
       "extractionState": "manual",
       "localizations": {
@@ -7243,23 +7022,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "开 Zoom、Teams、Google Meet 等线上会议时，拾音会提醒你开始录音；会议好像结束时提醒停止。"
-          }
-        }
-      }
-    },
-    "開始錄音後聽約 10 秒，判斷是哪一種語言（%@）；跟會議語言不同而且有把握時會自動切換，錄音畫面可以改回來。需要 60 MB 的語言偵測模型。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After recording starts, listens for about 10 seconds to tell which language is spoken (%@). If it differs from the meeting language and the result is confident, it switches automatically; you can switch back on the recording screen. Needs the 60 MB language detection model."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始录音后听约 10 秒，判断是哪一种语言（%@）；跟会议语言不同而且有把握时会自动切换，录音画面可以改回来。需要 60 MB 的语言检测模型。"
           }
         }
       }
@@ -7459,6 +7221,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "麦克风先暂停了：要说话时按麦克风图标继续录"
+          }
+        }
+      }
+    },
+    "麥克風權限設定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风权限设置"
           }
         }
       }

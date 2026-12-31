@@ -27,6 +27,9 @@ enum ModelSource: String, CaseIterable, Sendable {
                 NSURLErrorDNSLookupFailed, NSURLErrorSecureConnectionFailed].contains(error.code)
     }
 
+    /// 設定裡要不要有「下載來源」可以選（R181.10）：平常都從官方下載，選了鏡像、或這次打開之後連不到官方才有
+    static func showsPicker(source: ModelSource, connectivityFailed: Bool) -> Bool { source == .hfMirror || connectivityFailed }
+
     /// 要不要提示改用鏡像（R157.4）：連不到官方，而且是簡體介面或系統地區是中國大陸
     static func suggestsMirror(source: ModelSource, connectivityFailed: Bool, simplifiedInterface: Bool, region: String?) -> Bool {
         source == .huggingFace && connectivityFailed && (simplifiedInterface || region == "CN")

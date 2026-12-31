@@ -239,7 +239,7 @@ public static class AccountChooser
         var text = Ui.Column(3, Ui.Text(title, 15, bold: true), Ui.Text(detail, 13, color: Ui.Secondary));
         if (!enabled) icon.Opacity = text.Opacity = 0.45;
         if (trailing is not null) trailing.VerticalAlignment = VerticalAlignment.Top;
-        var column = Ui.Column(6, TwoColumns(text, trailing, 12), below);
+        var column = Ui.Column(6, Ui.TwoColumns(text, trailing, 12), below);
         if (error is not null)
             column.Children.Add(Ui.Row(6, new FontIcon { Glyph = "", FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) },
                 Ui.Text(error, 12, color: Ui.Secondary, select: true)));
@@ -252,20 +252,6 @@ public static class AccountChooser
         var row = new Border { Child = Ui.Split(icon, column, 12), Padding = new Thickness(14, 12, 14, 12) };
         AutomationProperties.SetName(row, title);
         return row;
-    }
-
-    /// <summary>
-    /// 左邊佔滿、右邊照內容寬的兩欄。不用 Ui.Bar(null, …)：空的左欄也會留間距，標題、網址欄位、轉錄選單的左邊會對不齊
-    /// （2026-11-29 虛擬機）
-    /// </summary>
-    static Grid TwoColumns(FrameworkElement main, FrameworkElement? side, double spacing)
-    {
-        var grid = new Grid { ColumnSpacing = spacing };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(main);
-        if (side is not null) { Grid.SetColumn(side, 1); grid.Children.Add(side); }
-        return grid;
     }
 
     /// <summary>登入的按鈕；正在登入這一列時換成「在瀏覽器登入中…」和「取消」，其他列停用</summary>
@@ -324,7 +310,7 @@ public static class AccountChooser
             AccountSignIn.Start(host, AccountSignIn.Target.Company, origin);
         };
         return Row("", L.T("公司的伺服器"), L.T("公司架好的拾音伺服器，輸入公司給你的網址。"), AccountSignIn.Error(AccountSignIn.Target.Company), null,
-            TwoColumns(url, slot, 8), errorAction: AccountSignIn.DevicesButton(AccountSignIn.Target.Company));
+            Ui.TwoColumns(url, slot, 8), errorAction: AccountSignIn.DevicesButton(AccountSignIn.Target.Company));
     }
 
     static FrameworkElement LocalRow(Action? onLocal)
@@ -467,14 +453,14 @@ public static class AccountSettings
         var server = host.Enterprise;
         var settings = host.Settings;
         if (server.Transcribes)
-            column.Children.Add(Ui.Toggle(server.Named(L.T("用企業伺服器轉錄"), L.T("用拾音雲端轉錄")), ServerUse.UsesServerTranscription(settings), on =>
+            column.Children.Add(Ui.Setting(Ui.Toggle(server.Named(L.T("用企業伺服器轉錄"), L.T("用拾音雲端轉錄")), ServerUse.UsesServerTranscription(settings), on =>
             {
                 ServerUse.SetTranscription(settings, on);
                 host.Runner.Wake();
-            }));
+            })));
         if (server.Account?.Llm == true)
-            column.Children.Add(Ui.Toggle(server.Named(L.T("用企業伺服器整理會議紀錄"), L.T("用拾音雲端整理會議紀錄")), settings.ChosenProvider == LLMProvider.Enterprise,
-                on => ServerUse.SetSummarizer(settings, on)));
+            column.Children.Add(Ui.Setting(Ui.Toggle(server.Named(L.T("用企業伺服器整理會議紀錄"), L.T("用拾音雲端整理會議紀錄")), settings.ChosenProvider == LLMProvider.Enterprise,
+                on => ServerUse.SetSummarizer(settings, on))));
     }
 
     /// <summary>公司的伺服器（R49、design-windows §12.11）：伺服器、帳號、轉錄和整理要不要用、說明、登出</summary>
@@ -532,9 +518,7 @@ public static class AccountSettings
         if (cloud is { Workspaces.Count: > 1 })
         {
             var options = cloud.Workspaces.Select(w => (w.Id, w.Kind == "personal" ? L.T("個人") : w.Name)).ToList();
-            var box = Ui.Combo(options, cloud.CurrentWorkspace ?? "", id => _ = server.SelectWorkspace(id));
-            AutomationProperties.SetName(box, L.T("算在"));
-            first.Children.Add(Ui.Bar(Centered(Ui.Text(L.T("算在"), 14)), null, box));
+            first.Children.Add(Ui.Setting(Ui.Combo(options, cloud.CurrentWorkspace ?? "", id => _ = server.SelectWorkspace(id), L.T("算在"))));
         }
         first.Children.Add(Ui.Bar(Centered(Ui.Text(L.T("方案"), 14)), null, Ui.Row(10, Centered(Ui.Text(cloud?.PlanName ?? "—", 14, color: Ui.Secondary)),
             Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)))));

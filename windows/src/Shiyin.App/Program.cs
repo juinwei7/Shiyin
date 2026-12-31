@@ -100,8 +100,6 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     public IslandWindow? Island => island;
     /// <summary>主視窗的 HWND（錄音島的「打開拾音」拉到前面用）</summary>
     public IntPtr? MainHandle => main?.Handle;
-    /// <summary>主視窗（設定的「說話者」頁重新命名一個人時，名單照主視窗的 state，R160.8）</summary>
-    public MainWindow? Main => main;
     WinUIEx.TrayIcon? tray;
     /// <summary>系統匣現在是斜線麥克風的圖示（R116.6；DEBUG 的 state 讀）</summary>
     public bool TrayMicPaused => trayMicPaused;
@@ -460,7 +458,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     public SettingsWindow? Settings => settings;
 
     /// <summary>
-    /// 打開設定（R108）。page：要直接打開的那一頁（SettingsPages 的代號、0～10、舊的頁名）；沒給時停在上次那一頁（R108.5）。
+    /// 打開設定（R108）。page：要直接打開的那一頁（SettingsPages 的代號、0～7、以前的頁名）；沒給時停在上次那一頁（R108.5）。
     /// 從會議頁「設定整理工具」「打開設定」來的給整理工具（或企業伺服器），不然會停在上次看的別頁
     /// </summary>
     public void ShowSettings(string? page = null)
@@ -476,11 +474,11 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     }
 
     /// <summary>
-    /// 人物頁的「錄一段我的聲音…」（R160.10、M§135.4）：打開設定的「說話者」頁，直接開錄聲音的對話框（聲紋功能關著、錄音中時不開，設定頁寫原因）
+    /// 人物頁的「錄一段我的聲音…」（R160.10、M§135.4）：打開設定的「轉錄」頁，直接開錄聲音的對話框（聲紋功能關著、錄音中時不開，設定頁寫原因）
     /// </summary>
     public void RecordMyVoice()
     {
-        ShowSettings("speakers");
+        ShowSettings("transcription");
         settings?.RecordMyVoiceWhenReady();
     }
 

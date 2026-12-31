@@ -20,12 +20,10 @@ public static partial class Dialogs
     /// 名字空白、沒改時「儲存」停用（Enter 也不會存）；改成已經有的資料夾、人物名字時說明換成合併的提醒。Enter 儲存、Esc 取消。
     /// R106 起元件是共用的 Sheet、SheetDialog（design-windows §11.39），樣子不變。會議、資料夾、新資料夾、人物、標記都用這一個；同時只開一個
     /// </summary>
-    public static Task Rename(MainWindow window, RenameTarget target) => Rename(window, window.State, target);
-
-    /// <summary>owner：對話框開在哪個視窗（設定的「說話者」頁重新命名一個人時是設定視窗，R160.8）；名單、選取照主視窗的 state</summary>
-    public static async Task Rename(Window owner, MainState state, RenameTarget target)
+    public static async Task Rename(MainWindow owner, RenameTarget target)
     {
         if (owner.Content?.XamlRoot is null || RenamingTarget is not null) return;
+        var state = owner.State;
         var host = AppHost.Current;
         var original = host.Controller.CurrentName(target);
         var newFolder = target is RenameTarget.NewFolder;

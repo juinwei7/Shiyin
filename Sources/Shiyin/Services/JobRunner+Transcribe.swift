@@ -6,10 +6,10 @@ import os
 extension JobRunner {
     // MARK: 轉錄（design §6）
 
-    /// 正式轉錄前用整場確認語言（design §138.3、R166.3）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
+    /// 正式轉錄前用整場確認語言（design §138.3、R166.3）：語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
     /// 還沒送上伺服器才叫（送上去的語言記在工作裡）；平均最有把握的語言跟現在的語系不同才換（同錄音時，粵語的會議偵測到中文不換）。只回傳，存不存由轉錄決定
     func checkLanguage(_ meeting: Meeting, audio: URL) async -> MeetingLanguage? {
-        guard AppSettings.autoDetectLanguage, meeting.languageSource != LanguageSource.manual.rawValue,
+        guard meeting.languageSource != LanguageSource.manual.rawValue,
               ModelStore.isDownloaded(.languageDetection) else { return nil }
         let current = meeting.meetingLanguage
         do {
@@ -56,6 +56,7 @@ extension JobRunner {
             if !AppSettings.useSystemTranscriber, !AppSettings.usesEnterpriseTranscription { onModelNeeded?(detected) }
         }
         guard isStillRunning(job) else { return }   // 確認語言要讀整個錄音，這段時間按了取消
+        onDiarizationModelNeeded?(meeting.meetingLanguage)
         let glossary = try await transcriptionGlossary(job.meetingId)
         func makePipeline(local: Bool) throws -> TranscriptionPipeline {
             var pipeline = TranscriptionPipeline(options: .current(language: meeting.meetingLanguage,

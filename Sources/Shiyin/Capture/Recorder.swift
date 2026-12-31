@@ -708,7 +708,6 @@ final class Recorder {
     /// 開始錄音後收集約 10 秒有聲音的片段，判斷是中文、英文還是日文；跟目前不同而且有把握才切換，只判斷一次
     private func startLanguageDetection(meetingId: Int64) {
         languageSwitch = nil
-        guard AppSettings.autoDetectLanguage else { return }
         let path = ModelStore.path(.languageDetection).path
         guard FileManager.default.fileExists(atPath: path) else {
             onLanguageModelNeeded?()   // 這次來不及，下次錄音就能用

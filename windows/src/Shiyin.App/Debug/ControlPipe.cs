@@ -172,8 +172,8 @@ public static partial class ControlPipe
             case "open" when args.Length > 1:
                 switch (args[1])
                 {
-                    // open settings [頁面]：provider、templates、recording、transcription、models、speakers、glossary、general、ai、enterprise、status
-                    // 或 0～10（R108、design-windows §11.41）；4.8 以前的 names、advanced、storage 當別名。沒給頁面時停在上次那頁
+                    // open settings [頁面]：provider、templates、recording、transcription、models、general、ai、enterprise 或 0～7（R108、design-windows §11.41）；
+                    // 以前的頁名（speakers、status、names、advanced、storage）開到現在的那一頁。沒給頁面時停在上次那頁
                     case "settings": app.ShowSettings(args.Length > 2 ? args[2] : null); break;
                     case "guide": app.ShowGuide(); break;
                     case "report": app.ShowReport(); break;
@@ -711,7 +711,7 @@ public static partial class ControlPipe
                     case "delete": host.Models.Delete(m); break;
                 }
                 return Ok;
-            case "hotkey": host.HotKeys.Simulate(args.Length > 1 ? args[1] : "record"); return Ok;
+            case "hotkey": host.HotKeys.Simulate(args.ElementAtOrDefault(1) switch { "bookmark" => HotKey.Bookmark, "mic" => HotKey.Mic, _ => HotKey.Record }); return Ok;
             case "meetingapp" when args.Length > 2:
                 host.Detector.Simulated[args[1]] = args[2] == "on";
                 return Ok;
@@ -967,9 +967,9 @@ public static partial class ControlPipe
             ["recorder"] = new JsonObject
             {
                 ["isRecording"] = r.IsRecording, ["isPaused"] = r.IsPaused, ["micPaused"] = r.MicPaused, ["meetingId"] = r.MeetingId, ["elapsed"] = r.Elapsed, ["source"] = r.Source,
-                // 麥克風暫停的時段、Ctrl+Alt+Shift+M 註冊了沒、系統匣的圖示（R116.6、R116.7）
+                // 麥克風暫停的時段、系統匣的圖示（R116.7）
                 ["micPauses"] = new JsonArray([.. r.MicPauses.Select(p => (JsonNode)new JsonObject { ["start"] = p.Start, ["end"] = p.End })]),
-                ["micHotKey"] = host.HotKeys.MicRegistered, ["trayMicPaused"] = App.Current.TrayMicPaused,
+                ["trayMicPaused"] = App.Current.TrayMicPaused,
                 ["language"] = r.Language.Code(), ["liveLines"] = r.LiveLines.Count, ["volatile"] = r.VolatileText, ["liveStatus"] = r.LiveStatus,
                 // 錄音中提問（M§129.3，同 Mac）：右欄的分頁、問答、捲到哪一句、不能問的原因（可以問是空字串）；
                 // followLatest（即時逐字稿有沒有跟著最新）是 Windows 多的
@@ -1000,7 +1000,8 @@ public static partial class ControlPipe
                     ["countdown"] = r.StopCountdown is DateTime stopCountdown ? Math.Max(0, (stopCountdown - DateTime.Now).TotalSeconds) : -1,
                 },
             },
-            ["hotKeyError"] = host.HotKeyError,
+            // 註冊著的快捷鍵（標記重點、暫停麥克風只在錄音中，R19.5、R116.6）
+            ["hotKeys"] = new JsonArray([.. host.HotKeys.Registered().Select(k => (JsonNode)k.ToString())]),
             ["textSize"] = host.Settings.TextSize,
             ["inputDevice"] = host.Settings.InputDevice,
             ["notifications"] = host.Notifier.Enabled,

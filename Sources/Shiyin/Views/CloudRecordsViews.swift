@@ -309,20 +309,18 @@ struct CloudAudioOffloaded: View {
     }
 }
 
-/// 帳號頁雲端紀錄、iCloud 同步那一段：「這台電腦只留最近的錄音」（R152.1）。兩段是同一個設定
+/// 帳號頁雲端紀錄、iCloud 同步那一段：「這台電腦留多久的錄音」（R152.1、R181.6）。兩段是同一個設定
 struct LocalAudioSetting: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.localAudioDaysKey) private var days = 0
 
     /// 一列一個控制項（設定頁的 Form 裡每一列各自畫）
     @ViewBuilder var body: some View {
-        Toggle("這台電腦只留最近的錄音", isOn: Binding(get: { days > 0 }, set: { on in change(on ? 30 : 0) }))
-        if days > 0 {
-            Picker("只留最近", selection: Binding(get: { days }, set: change)) {
-                Text("7 天").tag(7)
-                Text("30 天").tag(30)
-                Text("90 天").tag(90)
-            }
+        Picker("這台電腦留多久的錄音", selection: Binding(get: { days }, set: change)) {
+            Text("全部留著").tag(0)
+            Text("7 天").tag(7)
+            Text("30 天").tag(30)
+            Text("90 天").tag(90)
         }
         let offloaded = Array(Set(CloudRecords.all.flatMap(\.offloadedIds)))
         if !offloaded.isEmpty {
@@ -341,7 +339,7 @@ struct LocalAudioSetting: View {
 
     private func change(_ value: Int) {
         days = value
-        // 打開、改短了馬上跑一次；關掉不會自動下載回來（要聽時照樣下載，design §127）
+        // 選了天數馬上跑一次；改回「全部留著」不會自動下載回來（要聽時照樣下載，design §127）
         if value > 0 { model.offloadLocalAudio() }
     }
 }

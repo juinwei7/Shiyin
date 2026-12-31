@@ -22,6 +22,14 @@ public sealed class ModelSourceTests : IDisposable
 
     public void Dispose() => home.Dispose();
 
+    /// <summary>「下載來源」平常不出現（R181.10，例子同 Mac 的 testShowsPicker）</summary>
+    [Theory]
+    [InlineData(ModelSource.HuggingFace, false, false)]
+    [InlineData(ModelSource.HuggingFace, true, true)]
+    [InlineData(ModelSource.Mirror, false, true)]
+    [InlineData(ModelSource.Mirror, true, true)]
+    public void ShowsPicker(string source, bool connectivityFailed, bool shown) => Assert.Equal(shown, ModelSource.ShowsPicker(source, connectivityFailed));
+
     // MARK: 網址、設定
 
     [Fact]

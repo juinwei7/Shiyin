@@ -39,6 +39,9 @@ public static class ModelSource
         _ => false,
     };
 
+    /// <summary>設定裡要不要有「下載來源」可以選（R181.10）：平常都從官方下載，選了鏡像、或這次打開之後連不到官方才有</summary>
+    public static bool ShowsPicker(string source, bool connectivityFailed) => Parse(source) == Mirror || connectivityFailed;
+
     /// <summary>
     /// 要不要提示改用鏡像（R157.4）：來源是 Hugging Face、最近一次下載失敗是連不上，而且是簡體介面或系統地區是中國大陸（region 是兩個字母的地區代碼）
     /// </summary>

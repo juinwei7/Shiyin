@@ -372,32 +372,28 @@ public sealed class AppHost
         mcpChanged = Shiyin.Services.Mcp.McpChangeNotice.Observe(Paths.Home, () => Post(Controller.ExternalChange));
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
         Detector.Start();
-        HotKeys.RecordPressed += () => Post(() => Controller.ToggleRecording(null));
-        HotKeys.BookmarkPressed += () => Post(() =>
+        HotKeys.Pressed += key => Post(() =>
         {
-            if (Controller.BookmarkRecording()) Notifier.Notice(L.F("已標記 %@ 為重點", TimeFormat.String(Recorder.Elapsed)));
-        });
-        // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：系統匣看得到暫停中；只有一個音源時不暫停。
-        // 不出聲：電腦聲音錄的是整個輸出裝置，提示音會被錄進去（GitHub #47、M D243）
-        HotKeys.MicPressed += () => Post(() =>
-        {
-            if (!Recorder.IsRecording || !Recorder.CanPauseMic) return;
-            Recorder.SetMicPaused(!Recorder.MicPaused);
+            switch (key)
+            {
+                case HotKey.Record: Controller.ToggleRecording(null); break;
+                case HotKey.Bookmark:
+                    if (Controller.BookmarkRecording()) Notifier.Notice(L.F("已標記 %@ 為重點", TimeFormat.String(Recorder.Elapsed)));
+                    break;
+                // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：系統匣看得到暫停中；只有一個音源時不暫停。
+                // 不出聲：電腦聲音錄的是整個輸出裝置，提示音會被錄進去（GitHub #47、M D243）
+                case HotKey.Mic when Recorder.IsRecording && Recorder.CanPauseMic: Recorder.SetMicPaused(!Recorder.MicPaused); break;
+            }
         });
         Recorder.Started += () => Post(() =>
         {
-            HotKeyError = HotKeys.SetBookmarkEnabled(Settings.BookmarkHotKey);
-            HotKeys.SetMicEnabled(Settings.MicHotKey);
+            ApplyHotKeys();
             // 一開始先暫停麥克風（R116.8）：提示一次，怕忘了打開
             if (Recorder.MicPaused)
                 Notifier.Notice(Settings.MicHotKey ? L.T("麥克風先暫停了：要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄") : L.T("麥克風先暫停了：要說話時按麥克風圖示繼續錄"));
         });
-        Recorder.Finished += _ => Post(() =>
-        {
-            HotKeys.SetBookmarkEnabled(false);
-            HotKeys.SetMicEnabled(false);
-        });
-        HotKeyError = HotKeys.SetRecordEnabled(Settings.GlobalHotKey);
+        Recorder.Finished += _ => Post(ApplyHotKeys);
+        ApplyHotKeys();
         Runner.Finished += (job, error) => Post(() => Notifier.JobFinished(job, error));
         // 企業伺服器連不上太久，自動改在這台電腦轉錄了（R93）
         Runner.ServerFallback += id => Post(() => Notifier.ServerFallback(id));
@@ -516,8 +512,22 @@ public sealed class AppHost
         lock (toolsFound) toolsFound.Clear();
     }
 
-    /// <summary>快捷鍵被別的 app 佔走的原因（設定頁顯示）</summary>
-    public string? HotKeyError { get; set; }
+    /// <summary>設定裡打開的快捷鍵</summary>
+    IEnumerable<HotKey> EnabledHotKeys => Enum.GetValues<HotKey>().Where(key => key switch
+    {
+        HotKey.Bookmark => Settings.BookmarkHotKey,
+        HotKey.Mic => Settings.MicHotKey,
+        _ => Settings.GlobalHotKey,
+    });
+
+    /// <summary>現在該註冊著的：開始或停止錄音的一直註冊著，其他兩組錄音中才註冊，不錄音時不佔用（同 Mac 的 GlobalHotKey）</summary>
+    IEnumerable<HotKey> WantedHotKeys => EnabledHotKeys.Where(key => key == HotKey.Record || Recorder.IsRecording);
+
+    /// <summary>照設定註冊、放掉快捷鍵</summary>
+    public void ApplyHotKeys() => HotKeys.Apply(WantedHotKeys);
+
+    /// <summary>打開了卻被別的 app 佔用的快捷鍵（設定頁列出來）</summary>
+    public List<HotKey> HotKeyConflicts() => HotKeys.Conflicts(EnabledHotKeys, WantedHotKeys);
 
     /// <summary>DEBUG 的 fakemic（M§38.7）：假的麥克風只在記憶體，第一支當成系統預設，排在真的裝置前面</summary>
     public IReadOnlyList<MicrophoneDevice> FakeMicrophones { get; set; } = [];

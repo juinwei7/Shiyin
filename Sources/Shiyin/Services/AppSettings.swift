@@ -11,10 +11,7 @@ enum AppSettings {
     static let autoSummarizeKey = "autoSummarize"
     static let compressAudioKey = "compressAudio"
     static let localAudioDaysKey = "localAudioDays"   // 雲端有一份的錄音，本機只留最近幾天（R152、design §127）；0 是關
-    static let diarizeKey = "diarize"
-    static let diarizationModelKey = "diarizationModel"
     static let splitChannelsKey = "splitChannels"
-    static let echoCancellationKey = "echoCancellation"
     static let correctTranscriptKey = "correctTranscript"
     static let liveTranscriptionKey = "liveTranscription"
     static let liveTranslationKey = "liveTranslation"   // 逐字稿翻譯成介面語言（錄音中、會議頁、匯出，design §106.2、R132.1），預設關
@@ -23,7 +20,6 @@ enum AppSettings {
     static let recordingSideWidthKey = "recordingSideWidth"   // 錄音畫面右欄「我的筆記｜提問」的寬度（點數，R154.7、design §129.1）
     static let subtitleWindowKey = "subtitleWindow"   // 字幕視窗開著（R132.7）
     static let subtitleFontSizeKey = "subtitleFontSize"
-    static let autoDetectLanguageKey = "autoDetectLanguage"
     static let recordSourceKey = "recordSource"          // mic / system / both
     static let inputDeviceKey = "inputDeviceUID"
     static let defaultTemplateKey = "defaultTemplate"
@@ -53,7 +49,7 @@ enum AppSettings {
     static let showDockIconKey = "showDockIcon"   // 在 Dock 顯示拾音，預設開；關掉時沒有開著的視窗就只留選單列（design §113）
     static let remindersListKey = "remindersListId"   // 提醒事項裡「拾音」列表的 id（design §52.1）
     static let recordingIslandKey = "recordingIsland"   // 在螢幕上方顯示錄音島，預設開（design §57.2）
-    static let liveActivityKey = "liveActivity"   // 用系統的即時動態顯示錄音，預設開（macOS 27.3 以上，design §57.5）
+    static let liveActivityKey = "liveActivity"   // 用系統的即時動態顯示錄音，預設開（macOS 27.3 以上，design §57.5）；沒有開關了，只有以前關掉的人看得到（R181.3）
     static let autoStopOnMeetingEndKey = "autoStopOnMeetingEnd"   // 會議結束時倒數後自動停止錄音，預設開（design §69）
     static let transcriptViewKey = "transcriptView"   // 逐字稿：original（原文）／clean（精簡，design §70）
     static let seenSharesKey = "seenShares"            // 看過的「與我分享」：id → 版本（新的、更新過的才通知，design §99.4）
@@ -136,13 +132,8 @@ enum AppSettings {
     static var compressAudio: Bool { flag(compressAudioKey, default: true) }
     /// 本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）
     static var localAudioDays: Int { max(0, d.integer(forKey: localAudioDaysKey)) }
-    static var diarize: Bool { flag(diarizeKey, default: true) }
-    /// 說話者辨識的模型（design §61.2、R87）：standard（預設）、nemotron；不認得的值當 standard
-    static var diarizationModel: Diarizer.Model { Diarizer.Model(rawValue: d.string(forKey: diarizationModelKey) ?? "") ?? .standard }
     /// 線上會議的麥克風、電腦聲音分開轉錄（design §17.3）；還在評估，設定裡沒有開關，測試時用 defaults 打開
     static var splitChannels: Bool { flag(splitChannelsKey, default: false) }
-    /// 錄「麥克風＋電腦聲音」的會議，轉錄前消除喇叭的回音（design §97、R123）
-    static var echoCancellation: Bool { flag(echoCancellationKey, default: true) }
     /// 轉錄完先找出可能聽錯的字（design §17.4）；評估後預設開啟（§17.6）
     static var correctTranscript: Bool { flag(correctTranscriptKey, default: true) }
     static var liveTranscription: Bool { flag(liveTranscriptionKey, default: true) }
@@ -155,8 +146,6 @@ enum AppSettings {
     static var translationDisplay: TranslationDisplay { d.string(forKey: translationDisplayKey).flatMap(TranslationDisplay.init) ?? .translationFirst }
     static var subtitleWindow: Bool { flag(subtitleWindowKey, default: false) }
     static var subtitleFontSize: Double { d.object(forKey: subtitleFontSizeKey) == nil ? 22 : min(40, max(16, d.double(forKey: subtitleFontSizeKey))) }
-    /// 錄音開始後自動偵測主要語言（design §18.8、R16）
-    static var autoDetectLanguage: Bool { flag(autoDetectLanguageKey, default: true) }
     static var recordSource: String { d.string(forKey: recordSourceKey) ?? "mic" }
     static var inputDeviceUID: String { d.string(forKey: inputDeviceKey) ?? "" }
     static var defaultTemplate: String { d.string(forKey: defaultTemplateKey) ?? "general" }
@@ -165,7 +154,7 @@ enum AppSettings {
     static var voiceprints: Bool { flag(voiceprintsKey, default: true) }
     /// 在螢幕上方顯示錄音島（design §57、R81.8）
     static var recordingIsland: Bool { flag(recordingIslandKey, default: true) }
-    /// 用系統的即時動態顯示錄音（macOS 27.3 以上，design §57.5、R81.13.6）
+    /// 用系統的即時動態顯示錄音（macOS 27.3 以上，design §57.5）；設定裡沒有開關了，以前關掉的照舊關著、可以打開（R181.3）
     static var liveActivity: Bool { flag(liveActivityKey, default: true) }
     static var autoStopOnMeetingEnd: Bool { flag(autoStopOnMeetingEndKey, default: true) }
     /// 會議結束後倒數幾秒自動停止（R95）；DEBUG 可以用 -meetingEndCountdownSeconds 改短

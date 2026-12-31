@@ -697,7 +697,7 @@ public sealed class Recorder
     void StartLanguageDetection(long meetingId)
     {
         LanguageSwitch = null;
-        if (!settings.AutoDetectLanguage || hooks.DetectLanguage is not { } detect) return;
+        if (hooks.DetectLanguage is not { } detect) return;
         var current = generation;
         tap.SetDetector(new LanguageCollector(samples => _ = Task.Run(() =>
         {

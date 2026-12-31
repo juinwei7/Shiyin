@@ -19,14 +19,11 @@ public sealed class AppSettings
     public const string CompressAudioKey = "compressAudio";
     /// <summary>雲端有一份的錄音，本機只留最近幾天（R152、M§127）：7、30、90；0 是關（預設）</summary>
     public const string LocalAudioDaysKey = "localAudioDays";
-    public const string DiarizeKey = "diarize";
     public const string SplitChannelsKey = "splitChannels";
-    public const string EchoCancellationKey = "echoCancellation";
     public const string CorrectTranscriptKey = "correctTranscript";
     public const string LiveTranscriptionKey = "liveTranscription";
     /// <summary>錄音畫面右欄「我的筆記｜提問」的寬度（DIP，R154.7、M§129.1）</summary>
     public const string RecordingSideWidthKey = "recordingSideWidth";
-    public const string AutoDetectLanguageKey = "autoDetectLanguage";
     public const string RecordSourceKey = "recordSource";
     public const string InputDeviceKey = "inputDeviceUID";
     public const string DefaultTemplateKey = "defaultTemplate";
@@ -438,14 +435,10 @@ public sealed class AppSettings
     public bool CompressAudio => Flag(CompressAudioKey, true);
     /// <summary>本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）</summary>
     public int LocalAudioDays => Math.Max(0, (int)(Double(LocalAudioDaysKey) ?? 0));
-    public bool Diarize => Flag(DiarizeKey, true);
     /// <summary>線上會議的麥克風、電腦聲音分開轉錄（M§17.3）；還在評估，設定裡沒有開關</summary>
     public bool SplitChannels => Flag(SplitChannelsKey, false);
-    /// <summary>錄「麥克風＋電腦聲音」的會議，轉錄前消除喇叭的回音（M§97、R123）</summary>
-    public bool EchoCancellation => Flag(EchoCancellationKey, true);
     public bool CorrectTranscript => Flag(CorrectTranscriptKey, true);
     public bool LiveTranscription => Flag(LiveTranscriptionKey, true);
-    public bool AutoDetectLanguage => Flag(AutoDetectLanguageKey, true);
     public bool GpuPackOffered => Flag(GpuPackOfferedKey, false);
     public bool QwenCudaOffered => Flag(QwenCudaOfferedKey, false);
     public bool GpuVulkanOffered => Flag(GpuVulkanOfferedKey, false);

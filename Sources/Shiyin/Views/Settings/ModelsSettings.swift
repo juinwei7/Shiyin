@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 模型與空間（R108）：模型清單、儲存空間、第二版留下的檔案
 struct ModelsSettings: View {
@@ -8,7 +7,7 @@ struct ModelsSettings: View {
     var body: some View {
         Form {
             Section("模型") { ModelRows() }
-            MediaToolSection()
+            MediaImportSection()
             Section("儲存空間") { StorageSection() }
             if model.legacyBytes > 0 {
                 Section("第二版留下的檔案") {
@@ -55,21 +54,22 @@ struct ModelRows: View {
         Text("自動偵測會議語言用，60 MB。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: String(localized: "說話者辨識模型（FluidAudio）"), state: model.models.diarizerState,
                  start: model.models.prepareDiarizer, pause: nil, delete: nil)
-        // Nemotron-3（R87）：選了或下載過才列
-        if AppSettings.diarizationModel == .nemotron || model.models.nemotronState != .missing {
+        // Nemotron-3（R87、R181.2）：第一次轉錄英文會議時自己下載，在下載、下載過才列
+        if model.models.nemotronState != .missing {
             ModelRow(title: String(localized: "說話者辨識模型 Nemotron-3（NVIDIA）"), state: model.models.nemotronState,
                      start: model.models.prepareNemotron, pause: nil,
                      delete: { model.models.deleteNemotron() }, deleteBlocked: transcribing ? Self.transcribingReason : nil)
-            // 版本沒有固定、沒有內建雜湊：只從官方下載（design §132.3）
-            Text(ModelSource(setting: source) == .hfMirror ? String(localized: "說話者辨識選「Nemotron-3」時用，約 190 MB。這個模型只從 Hugging Face 下載。")
-                 : String(localized: "說話者辨識選「Nemotron-3」時用，約 190 MB。"))
+            // 沒有內建雜湊：只從官方下載（design §132.3）
+            Text(ModelSource(setting: source) == .hfMirror ? String(localized: "英文會議的說話者辨識用，約 190 MB。這個模型只從 Hugging Face 下載。")
+                 : String(localized: "英文會議的說話者辨識用，約 190 MB。"))
                 .font(.caption).foregroundStyle(.secondary)
         }
         ModelSourceRows()
     }
 }
 
-/// 下載來源（design §132.4、R157）：官方或鏡像；連不到官方時提示改用鏡像。換了就讓下載中、失敗的模型從新的來源重新下載
+/// 下載來源（design §132.4、R157）：官方或鏡像，平常都從官方下載、不出現（R181.10）；連不到官方時提示改用鏡像。
+/// 換了就讓下載中、失敗的模型從新的來源重新下載
 private struct ModelSourceRows: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.modelSourceKey) private var stored = ""
@@ -88,12 +88,15 @@ private struct ModelSourceRows: View {
                 Button("改用 hf-mirror.com") { choose(.hfMirror) }.primaryActionStyle()
             }
         }
-        Picker("下載來源", selection: Binding(get: { source }, set: choose)) {
-            Text("Hugging Face（官方）").tag(ModelSource.huggingFace)
-            Text("hf-mirror.com（鏡像）").tag(ModelSource.hfMirror)
+        if ModelSource.showsPicker(source: source, connectivityFailed: model.models.connectivityFailed) {
+            Picker(selection: Binding(get: { source }, set: choose)) {
+                Text("Hugging Face（官方）").tag(ModelSource.huggingFace)
+                Text("hf-mirror.com（鏡像）").tag(ModelSource.hfMirror)
+            } label: {
+                Text("下載來源")
+                Text("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")
+            }
         }
-        Text("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func choose(_ new: ModelSource) {
@@ -104,7 +107,7 @@ private struct ModelSourceRows: View {
     }
 }
 
-/// 儲存空間（R9.4；R44.5 從「模型與儲存空間」搬到「進階」）：是 Form 的 Section 的內容
+/// 儲存空間（R9.4，「模型與空間」頁）：是 Form 的 Section 的內容
 struct StorageSection: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.compressAudioKey) private var compress = true
@@ -189,30 +192,41 @@ struct ModelRow: View {
     }
 }
 
-/// yt-dlp（從網址匯入用，R156.4、design §131.3）：裝了才列，版本、大小、刪除（下次用到再下載）
-private struct MediaToolSection: View {
+/// 從網址匯入（R156.3、R156.4、design §131）：同意過的使用說明可以撤回；下載過 yt-dlp 才列它的版本、大小、刪除（下次用到再下載）。
+/// 沒用過的人整段不出現（R181.10）
+private struct MediaImportSection: View {
     @Environment(AppModel.self) private var model
+    @State private var consented = AppSettings.mediaImportConsented
     @State private var installed = MediaTool.isInstalled
     @State private var version: String?
 
     var body: some View {
-        if installed {
+        if consented || installed {
             Section("從網址匯入") {
-                LabeledContent {
-                    Button("刪除", role: .destructive) {
-                        MediaTool.remove()
-                        installed = MediaTool.isInstalled
+                if consented, let date = AppSettings.mediaImportConsentDate {
+                    LabeledContent("已同意使用說明（\(DateText.string(date))）") {
+                        Button("撤回同意") {
+                            model.withdrawMediaImportConsent()
+                            consented = false
+                        }
+                        .help("排著的、下載中的也會取消")
                     }
-                    .disabled(model.runner.running[.download] != nil)
-                } label: {
-                    Text("yt-dlp")  // l10n-skip
-                    Text([version, ByteCountFormatter.string(fromByteCount: MediaTool.installedSize, countStyle: .file)]
-                        .compactMap { $0 }.joined(separator: " · "))
                 }
-                Text("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。")
-                    .font(.caption).foregroundStyle(.secondary)
+                if installed {
+                    LabeledContent {
+                        Button("刪除", role: .destructive) {
+                            MediaTool.remove()
+                            installed = MediaTool.isInstalled
+                        }
+                        .disabled(model.runner.running[.download] != nil)
+                    } label: {
+                        Text([version.map { "yt-dlp \($0)" } ?? "yt-dlp",   // l10n-skip
+                              ByteCountFormatter.string(fromByteCount: MediaTool.installedSize, countStyle: .file)].joined(separator: " · "))
+                        Text("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。")
+                    }
+                    .task { version = await MediaTool.installedVersion() }
+                }
             }
-            .task { version = await MediaTool.installedVersion() }
         }
     }
 }

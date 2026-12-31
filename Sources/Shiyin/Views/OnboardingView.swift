@@ -101,7 +101,7 @@ struct OnboardingView: View {
             if !AppSettings.useSystemTranscriber && !AppSettings.usesEnterpriseTranscription {
                 model.models.autoStartTranscription(for: AppSettings.defaultMeetingLanguage)
             }
-            if AppSettings.autoDetectLanguage { model.models.autoStart(.languageDetection) }
+            model.models.autoStart(.languageDetection)
             if model.models.diarizerState == .missing { model.models.prepareDiarizer() }
         }
         .onDisappear { closed = true }

@@ -582,22 +582,6 @@ private extension View {
     }
 }
 
-/// 設定的「詞彙表」頁（R129.2）：只留說明、幾個詞和「打開詞彙表」，內容在主視窗側欄的「詞彙」
-struct GlossarySettings: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Text(GlossaryPage.description)
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        LabeledContent {
-            Button("打開詞彙表") { model.showGlossary() }
-        } label: {
-            Text(model.glossary.isEmpty ? String(localized: "還沒有詞彙") : String(localized: "共 \(model.glossary.count) 個詞"))
-            Text("詞彙表在主視窗側欄的「詞彙」，可以新增、分群組、匯入匯出。")
-        }
-    }
-}
-
 /// 清單的一格：滑過的狀態放在自己這裡，滑鼠移動時只重畫進出的那兩格，不重算整頁
 private struct GlossaryCell<Content: View>: View {
     let selected: Bool

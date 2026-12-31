@@ -18,8 +18,8 @@ using Shiyin.Whisper;
 namespace Shiyin.App;
 
 /// <summary>
-/// 設定視窗（R108、M§82、design-windows §11.41）：左邊導覽（NavigationView）十一頁分四組、上方搜尋，右邊那一頁（標題、捲動的內容）。
-/// 原本四頁的段落照搬（R108.6），設定存在 SHIYIN_HOME\settings.json，改了馬上生效；上次停在哪一頁存在 settingsPage
+/// 設定視窗（R108、R181、M§82、M§150、design-windows §11.41）：左邊導覽（NavigationView）分幾組、上方搜尋，右邊那一頁（標題、捲動的內容）。
+/// 設定存在 SHIYIN_HOME\settings.json，改了馬上生效；上次停在哪一頁存在 settingsPage
 /// </summary>
 public sealed class SettingsWindow : Window
 {
@@ -27,8 +27,10 @@ public sealed class SettingsWindow : Window
     readonly NavigationView nav;
     readonly AutoSuggestBox search;
     readonly Dictionary<string, NavigationViewItem> items = [];
-    /// <summary>組和組之間的分隔線，跟著後面那一組（第 1～3 組）</summary>
+    /// <summary>組和組之間的分隔線，跟著後面那一組</summary>
     readonly List<(NavigationViewItemSeparator Line, int Group)> separators = [];
+    /// <summary>搜尋一頁都對不上時的那一行</summary>
+    readonly NavigationViewItemHeader nothing = new() { Visibility = Visibility.Collapsed };
     readonly TextBlock heading = Ui.Text("", 24, bold: true, wrap: false);
     readonly Border body = new();
     readonly Grid root = new();
@@ -70,6 +72,7 @@ public sealed class SettingsWindow : Window
                 nav.MenuItems.Add(item);
             }
         }
+        nav.MenuItems.Add(nothing);
         ColorIcons();
         nav.SelectedItem = items[current];
         nav.SelectionChanged += (_, e) => { if (e.SelectedItem is NavigationViewItem { Tag: string id }) Select(id); };
@@ -90,7 +93,7 @@ public sealed class SettingsWindow : Window
         root.Loaded += (_, _) =>
         {
             ColorIcons();   // 放進視窗之前 ActualTheme 不一定是視窗的
-            // 記住的頁面在導覽的下面（視窗矮、150% 縮放時「檢查與更新」在捲動範圍外）：捲到看得到選到的那一項
+            // 記住的頁面在導覽的下面（視窗矮、縮放大時最下面的在捲動範圍外）：捲到看得到選到的那一項
             items[current].StartBringIntoView();
         };
         Ui.OnContrastChanged(root, () => { ColorIcons(); Show(); });
@@ -100,7 +103,7 @@ public sealed class SettingsWindow : Window
         // 企業伺服器、拾音雲端的登入狀態變了（登入、失效、登出、雲端的帳號資料）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
         Action enterpriseChanged = () => host.Post(() => { if (current is "enterprise") Update(always: true); else if (current is "provider" or "transcription" or "ai") Update(); });
         // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
-        Action? updaterChanged = host.Updater is { } updater ? () => host.Post(() => { if (current == "status") FillUpdate(updater); }) : null;
+        Action? updaterChanged = host.Updater is { } updater ? () => host.Post(() => { if (current == "general") FillUpdate(updater); }) : null;
         // 雲端紀錄的狀態（開關、同步的結果）：帳號頁跟著重畫
         Action cloudChanged = () => host.Post(() => { if (current == "enterprise") Update(); });
         host.Models.Changed += modelsChanged;
@@ -143,12 +146,9 @@ public sealed class SettingsWindow : Window
         "recording" => ("\uE720", 0xD13438, 0xF06A6A),       // Microphone；mic.fill、紅
         "transcription" => ("\uE9D9", 0x1F6FD8, 0x5C9BF5),   // Diagnostic（波形）；waveform、藍
         "models" => ("\uEDA2", 0x6E7079, 0xA3A5AD),          // HardDrive；internaldrive.fill、灰
-        "speakers" => ("\uE716", 0x0E8A8F, 0x3CC4C9),        // People；person.2.fill、青
-        "glossary" => ("\uE82D", 0x8A5D36, 0xC29A72),        // Dictionary；character.book.closed.fill、棕
         "general" => ("\uE713", 0x6E7079, 0xA3A5AD),         // Setting；gearshape.fill、灰
         "ai" => ("\uEA86", 0x4F4FCF, 0x8C8CEB),              // Puzzle；puzzlepiece.extension.fill、靛
-        "enterprise" => ("\uE77B", 0x4A6890, 0x8AA3C7),      // Contact（帳號，R136.5）；person.crop.circle.fill、藍灰
-        _ => ("\uE895", 0x23884A, 0x4CC777),                 // Sync（同 Windows Update）；checkmark.seal.fill、綠
+        _ => ("\uE77B", 0x4A6890, 0x8AA3C7),                 // Contact（帳號，R136.5）；person.crop.circle.fill、藍灰
     };
 
     void ColorIcons()
@@ -200,6 +200,8 @@ public sealed class SettingsWindow : Window
                 if (group == g) line.Visibility = any && shownBefore ? Visibility.Visible : Visibility.Collapsed;
             shownBefore |= any;
         }
+        nothing.Content = L.F("找不到「%@」", search.Text.Trim());
+        nothing.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (search.Text.Trim().Length > 0 && found.Count == 1) Select(found[0]);
     }
 
@@ -210,7 +212,7 @@ public sealed class SettingsWindow : Window
 
     void AccountChanged() => host.Post(() => { if (current == "enterprise") Update(always: true); });
 
-    /// <summary>打開某一頁：十一頁的代號、0～10、4.8 以前的頁名（Resolve）。認不得就不換</summary>
+    /// <summary>打開某一頁：代號、0～7、以前的頁名（Resolve）。認不得就不換</summary>
     public void Open(string name)
     {
         if (SettingsPages.Resolve(name) is { } id) Select(id);
@@ -275,7 +277,6 @@ public sealed class SettingsWindow : Window
     /// <summary>貼了還沒按「儲存 key」的 API key：重畫時放回去，只在這個視窗的記憶體裡</summary>
     (LLMProvider Provider, string Text)? typedKey;
 
-    // 每一頁的段落（R108.6：原本四頁的段落照搬，項目、存的鍵、說明文字不變）。只有一段的頁面不再放段落標題（同 Mac）
     /// <summary>
     /// 畫目前這一頁。同一頁重畫（按了頁裡的按鈕、背景的事件、換深淺色）只換內容：停在原來的捲動位置、焦點給新的同一顆。
     /// 每次都換一整頁的話，按「新增自訂段落」會跳回最上面、游標跑到「搜尋設定」（2026-12-30 虛擬機，原本就有）
@@ -292,7 +293,7 @@ public sealed class SettingsWindow : Window
             same.Focus.Run(same.Holder, () => same.Holder.Child = PageContent(current), next);
             return;
         }
-        // 靠上：只有一張卡片的頁面（說話者、詞彙表…），卡片照內容的高度，不要被拉到視窗底
+        // 靠上：只有一張卡片的頁面（範本、AI 工具），卡片照內容的高度，不要被拉到視窗底
         var holder = new Border { Padding = new Thickness(28, 4, 28, 28), Child = PageContent(current), VerticalAlignment = VerticalAlignment.Top };
         var scroll = new ScrollViewer { Content = holder, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         onScreen = (current, holder, new RepaintFocus(this, scroll, item: control => control.Tag is string tag ? () => Reuse.FindTag(scroll, tag) : null));
@@ -308,21 +309,15 @@ public sealed class SettingsWindow : Window
 
     FrameworkElement PageBody(string id) => id switch
     {
-        // 範本原本在整理工具的下面（R44.5、D110），R108.3 自己一頁
+        // 第一段、只有一段的不放段落標題（同 Mac）：上面就是那一頁的名字
         "templates" => Ui.Card(Templates()),
-        "recording" => Ui.Column(16, Section(L.T("錄音來源"), RecordingSource()), Section(L.T("提醒與快捷鍵"), Alerts())),
-        "transcription" => Ui.Column(16, Section(MeetingLanguages.Ui("轉錄", "Transcription"), Transcription()), Section(L.T("語言"), Languages())),
-        // 模型清單原本在「錄音與轉錄 → 轉錄」、儲存空間原本在「進階」
-        "models" => MediaToolSection() is { } tool
-            ? Ui.Column(16, Section(L.T("模型"), ModelRows()), tool, Section(L.T("儲存空間"), StorageRows()))
-            : Ui.Column(16, Section(L.T("模型"), ModelRows()), Section(L.T("儲存空間"), StorageRows())),
-        "speakers" => Ui.Card(Speakers()),
-        "glossary" => Ui.Card(Glossary()),
+        "recording" => Ui.Column(16, Ui.Card(RecordingSource()), Section(L.T("提醒與快捷鍵"), Alerts())),
+        "transcription" => Ui.Column(16, Ui.Card(Transcription()), Section(L.T("語言"), Languages()), Section(MeetingLanguages.Ui("說話者", "Speakers"), Speakers())),
+        "models" => Ui.Column(16, Section(L.T("模型"), ModelRows()), MediaImportSection(), Section(L.T("儲存空間"), StorageRows())),
         "general" => General(),
         "ai" => Ui.Card(Mcp()),
         // 帳號（R136.5）：原本的企業伺服器那一頁，內容在 AccountViews
         "enterprise" => AccountSettings.Build(host, this),
-        "status" => Status(),
         _ => Ui.Card(Provider()),
     };
 
@@ -330,11 +325,60 @@ public sealed class SettingsWindow : Window
 
     static TextBlock Note(string text) => Ui.Text(text, 12, color: Ui.Secondary);
 
+    /// <summary>跟右邊的按鈕上下對齊</summary>
+    static TextBlock Centered(TextBlock text)
+    {
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return text;
+    }
+
+    /// <summary>上一列的補充：一行小字，右邊一顆文字按鈕（以前關掉的、不提醒的 app）</summary>
+    static Grid Remark(string text, string action, Action perform, bool enabled = true)
+    {
+        var link = Ui.Link(action, perform);
+        link.IsEnabled = enabled;
+        link.VerticalAlignment = VerticalAlignment.Center;
+        return Ui.TwoColumns(Centered(Note(text)), link);
+    }
+
+    /// <summary>
+    /// 好幾個設定合成的一個開關（R181.4、M§150.3，同 Mac 的 MergedToggle）：標題和一行小字；以前只關掉其中幾個的，下面寫出是哪幾個、可以全部打開。
+    /// 就地改、不重畫整頁：開關的動畫、焦點都留著
+    /// </summary>
+    /// <param name="parts">「以前關掉的：…」裡怎麼叫它、存的鍵（都是預設開著的）</param>
+    /// <param name="also">跟著一起寫、但不看它的值的鍵</param>
+    StackPanel Merged(string title, string caption, (string Name, string Key)[] parts, string[]? also = null, Action? changed = null, bool enabled = true)
+    {
+        var values = parts.Select(p => S.Flag(p.Key, true)).ToList();
+        var off = MergedSwitch.Off(values).Select(i => parts[i].Name).ToList();
+        Grid? remark = null;
+        var toggle = Ui.Toggle(title, MergedSwitch.IsOn(values), SetAll);
+        toggle.IsEnabled = enabled;
+        var column = Ui.Column(4, Ui.Setting(toggle, caption));
+        if (off.Count > 0)
+        {
+            remark = Remark(L.F("以前關掉的：%@", MeetingLanguages.UiList(off)), L.T("全部打開"), () =>
+            {
+                toggle.Focus(FocusState.Programmatic);   // 這一行要收起來了：焦點給開關，不要掉到別的設定
+                SetAll(true);
+            }, enabled);
+            column.Children.Add(remark);
+        }
+        return column;
+
+        void SetAll(bool on)
+        {
+            foreach (var key in parts.Select(p => p.Key).Concat(also ?? [])) S.Set(key, on);
+            if (remark is not null) remark.Visibility = Visibility.Collapsed;
+            changed?.Invoke();
+        }
+    }
+
     StackPanel? updateRows;
     TextBlock? updateLabel;
     ProgressBar? updateBar;
 
-    /// <summary>「檢查與更新」的更新那一行：狀態、檢查、下載並更新；下載中加進度條（R10.6、design-windows §14.2，Velopack 只給百分比）</summary>
+    /// <summary>「一般」的更新那一行：狀態、檢查、下載並更新；下載中加進度條（R10.6、design-windows §14.2，Velopack 只給百分比）</summary>
     void FillUpdate(Updater updater)
     {
         if (updateRows is null) return;
@@ -346,7 +390,7 @@ public sealed class SettingsWindow : Window
             if (updateBar.IsTabStop) AutomationProperties.SetName(updateBar, d.Label);
             return;
         }
-        // 第一次畫（Status() 裡）還沒放進視窗，XamlRoot 是 null
+        // 第一次畫（General() 裡）還沒放進視窗，XamlRoot 是 null
         if (updateRows.XamlRoot is null || onScreen is not { } page)
         {
             FillUpdateRows(updateRows, updater);
@@ -384,15 +428,6 @@ public sealed class SettingsWindow : Window
         return updateBar;
     }
 
-    /// <summary>不跟著「正式轉錄」設定的語言（M§41.3）：「日文和韓文會議改用 Whisper large-v3-turbo（574 MB）。廣東話會議一律用 Qwen3-ASR。」</summary>
-    static string OtherEngines()
-    {
-        var space = MeetingLanguages.Ui("", " ");
-        var text = space + L.F("%@會議改用 Whisper large-v3-turbo（574 MB）。", MeetingLanguages.UiNames("turbo"));
-        var qwen = MeetingLanguages.UiNames("qwen");
-        return qwen.Length == 0 ? text : text + space + L.F("%@會議一律用 Qwen3-ASR。", qwen);
-    }
-
     static FrameworkElement Section(string title, params UIElement[] children)
     {
         var column = Ui.Column(10, Ui.Text(title, 15, bold: true));
@@ -413,12 +448,12 @@ public sealed class SettingsWindow : Window
         var options = LLMProviders.All.Where(p => p != LLMProvider.Enterprise || host.Enterprise.Account?.Llm == true || p == provider)
             .Select(p => ((LLMProvider?)p, Missing(p) ? L.F("%@（沒有安裝）", p.Label()) : p == LLMProvider.Enterprise ? CompanyLabel() : p.Label())).ToList();
         if (S.DetectedProvider == LLMProvider.None) options.Insert(0, (null, L.T("之後再設定（先不整理）")));
-        column.Children.Add(Ui.Combo(options, S.NeedsProviderSetup ? null : provider, p =>
+        column.Children.Add(Ui.Setting(Ui.Combo(options, S.NeedsProviderSetup ? null : provider, p =>
         {
             if (p is { } chosen) ServerUse.Choose(S, chosen);
             else S.Remove(AppSettings.ProviderKey);
             Show();
-        }, L.T("整理工具"), p => p is not { } item || !Missing(item) || item == provider));
+        }, L.T("整理工具"), p => p is not { } item || !Missing(item) || item == provider)));
         // 網址、模型變了要跟著變的：邊打邊就地改。離開那一格才整頁重畫的話，剛點的那一格、那顆按鈕被拆掉：接著貼的 API key 會進到「搜尋設定」，
         // Tab 出不了網址那一格（2026-12-30 虛擬機，一直都有）。離開才就地改也不行：上面的紅字收起來，正在按的「測試整理工具」往上跳，那一下沒按到
         List<Action> follow = [];
@@ -686,13 +721,9 @@ public sealed class SettingsWindow : Window
             follow.Add(() => result.Text = "");   // 剛才測的是舊的網址、模型
             if (autoTest) { autoTest = false; RunTest(); }
         }
-        var auto = Ui.Toggle(L.T("轉錄完成後自動整理成會議紀錄"), S.AutoSummarize, on => S.Set(AppSettings.AutoSummarizeKey, on));
-        auto.IsEnabled = provider != LLMProvider.None;
-        var correct = Ui.Toggle(L.T("轉錄完成後檢查可能聽錯的字"), S.CorrectTranscript, on => S.Set(AppSettings.CorrectTranscriptKey, on));
-        correct.IsEnabled = provider != LLMProvider.None;
-        column.Children.Add(auto);
-        column.Children.Add(correct);
-        column.Children.Add(Note(L.T("依詞彙表和上下文找出可能聽錯的字，標在逐字稿裡，你決定要不要改。不會自動改掉原文。")));
+        // 整理和逐字稿校正（M§17.4）一個開關（R181.4）；不整理時不能開
+        column.Children.Add(Merged(L.T("轉錄完成後自動整理"), L.T("整理成會議紀錄，並標出可能聽錯的字。聽錯的字由你決定要不要改。"),
+            [(L.T("整理成會議紀錄"), AppSettings.AutoSummarizeKey), (L.T("檢查可能聽錯的字"), AppSettings.CorrectTranscriptKey)], enabled: provider != LLMProvider.None));
         var privacy = Ui.Text(Privacy(provider), 13, color: Ui.Secondary);
         follow.Add(() => privacy.Text = Privacy(provider));
         column.Children.Add(Ui.Card(privacy));
@@ -752,7 +783,7 @@ public sealed class SettingsWindow : Window
                     var options = new List<(string, string)> { ("", L.F("公司的預設（%@）", fallback.Name)) };
                     options.AddRange(models.Select(m => (m.Id, m.Name)));
                     var chosen = S.String(LLMProvider.Enterprise.ModelKey()) ?? "";
-                    row = Ui.Combo(options, models.Any(m => m.Id == chosen) ? chosen : "", id => S.Set(LLMProvider.Enterprise.ModelKey(), id), L.T("模型"));
+                    row = Ui.Setting(Ui.Combo(options, models.Any(m => m.Id == chosen) ? chosen : "", id => S.Set(LLMProvider.Enterprise.ModelKey(), id), L.T("模型")));
                 }
             }
             slot.Children.Insert(0, row);
@@ -1000,12 +1031,12 @@ public sealed class SettingsWindow : Window
     /// <summary>WinUI 的 TextBox 把換行存成 \r：範本會放進提示詞，跟 Mac 一樣存成 \n</summary>
     static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
-    // MARK: 詞彙表
+    // MARK: 說話者（M§21.4、R19.3、M§150.4）：「轉錄」頁最下面那一段。一位一位改名、移除在側欄的「人物」
 
-    /// <summary>認識的人的重新命名、移除、刪除我的聲音的對話框開著（同時只能開一個 ContentDialog）</summary>
+    /// <summary>刪除我的聲音、全部刪除的對話框開著（同時只能開一個 ContentDialog）</summary>
     bool confirmingPerson;
 
-    /// <summary>一次只開一個說話者頁的對話框；事件裡的 async 同 async void，沒接到的例外會直接結束 app，這裡都接住</summary>
+    /// <summary>一次只開一個說話者的對話框；事件裡的 async 同 async void，沒接到的例外會直接結束 app，這裡都接住</summary>
     async Task ConfirmPerson(Func<Task> work)
     {
         if (confirmingPerson) return;
@@ -1015,31 +1046,19 @@ public sealed class SettingsWindow : Window
         finally { confirmingPerson = false; }
     }
 
-    /// <summary>
-    /// 設定的「詞彙表」頁（R129.2、M§103，同 Mac 的 GlossarySettings）：只留說明、「共 N 個詞」和「打開詞彙表」（主視窗拿到前景、側欄選到「詞彙」）；
-    /// 內容在主視窗側欄的「詞彙」（Views/GlossaryPage.cs）
-    /// </summary>
-    FrameworkElement Glossary()
-    {
-        var count = host.Db.Glossary().Count;
-        var open = Ui.Button(L.T("打開詞彙表"), () => App.Current.ShowGlossary());
-        open.VerticalAlignment = VerticalAlignment.Center;
-        var label = Ui.Column(2, Ui.Text(count == 0 ? L.T("還沒有詞彙") : L.F("共 %lld 個詞", (long)count), 14),
-            Ui.Caption(L.T("詞彙表在主視窗側欄的「詞彙」，可以新增、分群組、匯入匯出。")));
-        return Ui.Column(12, Ui.Text(Views.GlossaryPage.Description, 13, color: Ui.Secondary), Ui.Bar(null, label, open, 12));
-    }
-
-    // MARK: 說話者（M§21.4、R19.3）
-
     FrameworkElement Speakers()
     {
-        var column = Ui.Column(12);
-        column.Children.Add(Ui.Toggle(L.T("記住說話者的聲音，之後的會議自動帶入名字"), S.Voiceprints, on => S.Set(AppSettings.VoiceprintsKey, on)));
-        column.Children.Add(Ui.Text(L.T("替說話者取名時，拾音會記下這個人的聲音特徵。之後的會議認出同一個人，就自動帶入名字並標「自動」，不對可以改。聲音特徵只存在這台電腦的資料庫，不會上傳，也不會放進匯出的 .shiyin 封包。"), 13, color: Ui.Secondary));
         var people = host.Db.PeopleSummaries();
-        column.Children.Add(MyVoice(people));
+        var mine = new Border { Child = MyVoice(people) };
+        var column = Ui.Column(16,
+            Ui.Setting(Ui.Toggle(L.T("記住說話者的聲音，之後的會議自動帶入名字"), S.Voiceprints, on =>
+            {
+                S.Set(AppSettings.VoiceprintsKey, on);
+                mine.Child = MyVoice(people);   // 「錄一段我的聲音…」能不能按、說明跟著變
+            }), L.T("聲音特徵只存在這台電腦，不會上傳。")),
+            mine);
         // 確認同一種彈窗（R106.2、R160.1）：紅底的確認鍵
-        var deleteAll = Ui.Button(L.T("全部刪除…"), () => _ = ConfirmPerson(async () =>
+        var deleteAll = people.Count == 0 ? null : Ui.Button(L.T("全部刪除…"), () => _ = ConfirmPerson(async () =>
         {
             if (await Dialogs.Confirm(this, L.T("刪除所有認識的人的聲音特徵？"), L.T("已經帶入的名字會留著，之後的會議不會再自動帶入。"), L.T("全部刪除"), destructive: true))
             {
@@ -1047,45 +1066,9 @@ public sealed class SettingsWindow : Window
                 Show();
             }
         }));
-        deleteAll.IsEnabled = people.Count > 0;
-        column.Children.Add(Ui.Bar(Ui.Text(L.T("認識的人"), 15, bold: true), null, Ui.Reasoned(deleteAll, L.T("還沒有認識的人"))));
-        if (people.Count == 0) column.Children.Add(Ui.Text(L.T("還沒有認識的人。在逐字稿點「說話者 1」改成名字，拾音就會記住這個人。"), 13, color: Ui.Secondary));
-        foreach (var person in people)
-        {
-            var prints = L.F("%lld 份聲音特徵", person.VoiceprintCount);
-            var detail = person.LastMeetingTitle is { } title && person.LastMeetingDate is { } date ? L.F("%@・最近：%@ %@", prints, date, title) : prints;
-            // 用詞同人物頁（R100、R160.8）：重新命名…（同側欄人物的重新命名對話框）；移除前確認
-            Task Rename() => ConfirmPerson(async () =>
-            {
-                if (App.Current.Main is not { } main) return;
-                await Dialogs.Rename(this, main.State, new RenameTarget.Person(person.Id));
-                Show();
-            });
-            Task Remove() => ConfirmPerson(async () =>
-            {
-                if (await Dialogs.Confirm(this, L.F("移除「%@」？", person.Name),
-                        L.T("會從「人物」拿掉，也會刪掉他的聲音特徵。會議裡已經帶入的名字會留著，之後的會議不會再自動認出他。"), L.T("移除"), destructive: true))
-                {
-                    host.Controller.DeletePerson(person.Id);
-                    Show();
-                }
-            });
-            var rename = Ui.Link(L.T("重新命名…"), () => _ = Rename());
-            // 錄過「我的聲音」的人標「（我）」（R80.4）
-            var label = person.EnrolledAt is null ? person.Name : L.F("%@（我）", person.Name);
-            var remove = Ui.IconButton(Symbol.Delete, L.F("移除「%@」（會議裡的名字留著）", person.Name), () => _ = Remove());
-            // 螢幕閱讀器唸短的（R160.14，同 Mac 的 accessibilityLabel）；滑過照舊是完整的說明
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, L.F("移除「%@」", person.Name));
-            var row = Ui.Bar(null, Ui.Column(2, Ui.Text(label, 14), Ui.Caption(detail)), Ui.Row(8, rename, remove));
-            var menu = new MenuFlyout();
-            menu.Items.Add(Ui.Item(L.T("重新命名…"), () => _ = Rename(), icon: Symbol.Edit));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(Ui.DangerItem(L.T("移除這個人…"), () => _ = Remove(), icon: null, glyph: Ui.RemovePersonGlyph));
-            row.ContextFlyout = menu;
-            column.Children.Add(row);
-        }
-        // 人物頁（R85.5）：一起開過的會議、負責的待辦、改名和合併也在那裡
-        if (people.Count > 0) column.Children.Add(Ui.Text(L.T("也可以在側欄的「人物」管理"), 13, color: Ui.Secondary));
+        column.Children.Add(Ui.TwoColumns(Ui.Column(2,
+            Ui.Text(people.Count == 0 ? L.T("認識的人") : L.F("認識的人（%lld 位）", (long)people.Count), 14),
+            Ui.Caption(people.Count == 0 ? L.T("還沒有認識的人。在逐字稿點「說話者 1」改成名字，拾音就會記住這個人。") : L.T("在側欄的「人物」改名、移除。"))), deleteAll));
         return column;
     }
 
@@ -1098,7 +1081,7 @@ public sealed class SettingsWindow : Window
         var caption = me is { EnrolledAt: { } at } ? L.F("%@・已錄（%@）", me.Name, at[..Math.Min(10, at.Length)])
             : !S.Voiceprints ? L.T("先打開上面的「記住說話者的聲音」")
             : recording ? L.T("錄音中不能錄（麥克風在用）")
-            : L.T("錄一段你自己的聲音，第一場會議就認得你。");
+            : L.T("錄一段自己的聲音，第一場會議就認得你。");
         var record = Ui.Button(me is null ? L.T("錄一段我的聲音…") : L.T("重錄…"), () => _ = RecordMyVoice(me?.Name));
         record.IsEnabled = S.Voiceprints && !recording;
         var actions = Ui.Row(8, record);
@@ -1117,7 +1100,7 @@ public sealed class SettingsWindow : Window
             ToolTipService.SetToolTip(delete, L.T("只刪這份聲音特徵，會議裡的名字照舊"));
             actions.Children.Add(delete);
         }
-        return Ui.Bar(null, Ui.Column(2, Ui.Text(L.T("我的聲音"), 14), Ui.Caption(caption)), actions);
+        return Ui.TwoColumns(Ui.Column(2, Ui.Text(L.T("我的聲音"), 14), Ui.Caption(caption)), actions);
     }
 
     /// <summary>
@@ -1241,61 +1224,83 @@ public sealed class SettingsWindow : Window
     /// <summary>要唸的文字（R80.1，同 Mac 的 VoiceEnrollment.passage，「Mac」換成「電腦」）</summary>
     static string MyVoicePassage => L.T("拾音會在這台電腦上把會議錄下來，轉成逐字稿，再整理成會議紀錄。我現在唸這一段，是要讓拾音記住我的聲音。之後開會的時候，拾音聽到這個聲音，就會在逐字稿上標出我的名字。聲音特徵只存在這台電腦裡，不會上傳。下午三點，我們要討論下一季的計畫，請大家先看一下上週的數字。");
 
-    // MARK: 錄音（R1、R108）：錄音來源、提醒與快捷鍵（原本「錄音與轉錄」的第一、四組）
+    // MARK: 錄音（R1、R181）：錄音來源；提醒、自動停止、錄音島、快捷鍵
 
     FrameworkElement RecordingSource()
     {
-        var source = Ui.Column(12);
-        source.Children.Add(Ui.Combo(new[] { "mic", "both", "system" }.Select(s => (s, MainWindow.SourceLabel(s))), S.RecordSource,
-            s => { S.Set(AppSettings.RecordSourceKey, s); Show(); }, L.T("錄音來源")));
+        var source = Ui.Column(16, Ui.Setting(
+            Ui.Combo(new[] { "mic", "both", "system" }.Select(s => (s, MainWindow.SourceLabel(s))), S.RecordSource,
+                s => { S.Set(AppSettings.RecordSourceKey, s); Show(); }, L.T("錄音來源")),
+            L.T("線上會議選「麥克風＋電腦聲音」，你和對方的聲音會分開錄。")));
         // 同錄音按鈕的下拉選單（R58.1）：系統預設後面寫出現在是哪一支
         var fallback = host.DefaultMicrophone();
         var microphones = host.MicrophoneList().Select(d => (d.Id, d.Name));
         var mic = Ui.Combo(new[] { ("", fallback is null ? L.T("系統預設") : L.F("系統預設（%@）", fallback.Name)) }.Concat(microphones), S.InputDevice,
             id => S.Set(AppSettings.InputDeviceKey, id.Length == 0 ? null : id), L.T("麥克風"));
         mic.IsEnabled = S.RecordSource != "system";
-        source.Children.Add(mic);
-        // 一開始先暫停麥克風（R116.8、M§90.3）：預設的來源不是「麥克風＋電腦聲音」也可以開（錄音按鈕旁可以換這一場的來源）
-        source.Children.Add(Ui.Toggle(L.T("錄「麥克風＋電腦聲音」時，一開始先暫停麥克風"), S.MicPausedAtStart, on => S.Set(AppSettings.MicPausedAtStartKey, on)));
-        source.Children.Add(Note(L.T("大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄麥克風。")));
-        source.Children.Add(Note(L.T("錄線上會議時選「麥克風＋電腦聲音」：你的聲音和對方的聲音會分別錄在左右聲道。")));
-        source.Children.Add(Note(L.T("錄音按鈕旁的箭頭、錄音畫面的麥克風名稱也可以換麥克風。藍牙耳機連著時，Windows 可能自動改用耳機的麥克風，人不在旁邊就錄不到現場的聲音。")));
+        // 藍牙耳機會把系統預設換掉（R58.6）
+        source.Children.Add(Ui.Setting(mic, L.T("藍牙耳機連著時，系統預設可能變成耳機的麥克風，現場會議請選這台電腦的麥克風。")));
+        // 一開始先暫停麥克風（R116.8、M§90.3）：平常錄的是「麥克風＋電腦聲音」、或已經打開才有。
+        // 已經打開但預設來源不是那種的（錄音按鈕旁可以換這一場的來源），標題寫出什麼時候用
+        if (S.RecordSource == "both" || S.MicPausedAtStart)
+            source.Children.Add(Ui.Setting(
+                Ui.Toggle(S.RecordSource == "both" ? L.T("一開始先暫停麥克風") : L.T("錄「麥克風＋電腦聲音」時，一開始先暫停麥克風"),
+                    S.MicPausedAtStart, on => S.Set(AppSettings.MicPausedAtStartKey, on)),
+                L.F("要說話時按麥克風圖示或 %@。", GlobalHotKeys.Display(HotKey.Mic))));
+        // Windows 沒有別的地方能開（Mac 沒收到聲音時錄音畫面會帶去系統設定，設定裡沒有這一顆）
         source.Children.Add(Ui.Button(L.T("麥克風權限設定"), Shell.OpenMicrophonePrivacy));
         return source;
     }
 
-    // MARK: 轉錄（R4、R12.4、R108）：正式轉錄、說話者辨識、即時逐字稿；語言（原本「錄音與轉錄」的第三、二組，模型清單搬到「模型與空間」）
-
-    FrameworkElement Languages()
+    FrameworkElement Alerts()
     {
-        var language = Ui.Column(12);
-        language.Children.Add(Ui.Combo(MeetingLanguages.All.Select(l => (l, l.Name())), S.DefaultMeetingLanguage, l => S.Set(AppSettings.DefaultMeetingLanguageKey, l.Code()), L.T("預設會議語言")));
-        language.Children.Add(Note(L.T("新的錄音和匯入預設用這個語言轉錄、整理會議紀錄；錄音選單、匯入時和會議頁都可以改。")));
-        // 中文的字（R71、M§47.3）
-        language.Children.Add(Ui.Combo(new[] { ("traditional", L.T("繁體（台灣）")), ("simplified", L.T("簡體")) },
-            S.ChineseScript, v => S.Set(AppSettings.ChineseScriptKey, v), L.T("中文的字")));
-        language.Children.Add(Note(L.T("只影響中文會議的逐字稿、會議紀錄和匯出，介面文字不變。已經做好的會議不會變，重新轉錄或重新整理後才會換。")));
-        language.Children.Add(Ui.Toggle(L.T("自動偵測會議語言"), S.AutoDetectLanguage, on =>
+        var autoStop = new Border { Child = AutoStop() };
+        var alerts = Ui.Column(16, Ui.Setting(
+            Ui.Toggle(L.T("偵測到線上會議時提醒錄音"), S.MeetingDetection, on =>
+            {
+                S.Set(AppSettings.MeetingDetectionKey, on);
+                autoStop.Child = AutoStop();
+            }),
+            L.T("Zoom、Teams、Webex、Google Meet 這些開始用麥克風時問你要不要錄，不會自動開始。")));
+        foreach (var app in host.Detector.Muted)
+            alerts.Children.Add(Remark(L.F("不提醒：%@", MeetingDetector.DisplayName(app)), L.T("恢復提醒"), () => { host.Detector.Unmute(app); Show(); }));
+        alerts.Children.Add(autoStop);
+        // 錄音島（M§57、R81.8、design-windows §11.21）
+        alerts.Children.Add(Ui.Setting(Ui.Toggle(L.T("在螢幕上方顯示錄音島"), S.RecordingIsland, on => S.Set(AppSettings.RecordingIslandKey, on)),
+            L.T("顯示錄音的時間和提醒，全螢幕開會時也看得到。")));
+        // 全域快捷鍵（R11.3、R19.5、R116.6）：打開了卻註冊不了的（被別的 app 佔用）寫在下面
+        var conflicts = Ui.Text("", 12, color: Ui.Danger);
+        alerts.Children.Add(Merged(L.T("全域快捷鍵"),
+            L.F("在其他 app 裡也能用：%@ 開始或停止、%@ 標記重點、%@ 暫停麥克風。",
+                GlobalHotKeys.Display(HotKey.Record), GlobalHotKeys.Display(HotKey.Bookmark), GlobalHotKeys.Display(HotKey.Mic)),
+            [Part(HotKey.Record, AppSettings.GlobalHotKeyKey), Part(HotKey.Bookmark, AppSettings.BookmarkHotKeyKey), Part(HotKey.Mic, AppSettings.MicHotKeyKey)],
+            changed: () => { host.ApplyHotKeys(); ShowConflicts(); }));
+        alerts.Children.Add(conflicts);
+        ShowConflicts();
+        return alerts;
+
+        static (string, string) Part(HotKey key, string setting) => ($"{GlobalHotKeys.Name(key)} {GlobalHotKeys.Display(key)}", setting);
+
+        void ShowConflicts()
         {
-            S.Set(AppSettings.AutoDetectLanguageKey, on);
-            if (on) host.Models.AutoStart(ModelStore.Model.LanguageDetection);
-            Show();
-        }));
-        if (S.AutoDetectLanguage && !host.Models.IsInstalled(ModelStore.Model.LanguageDetection))
-        {
-            var busy = host.Models.StateOf(ModelStore.Model.LanguageDetection).IsBusy;
-            language.Children.Add(Ui.Bar(null, Ui.Text(busy ? L.T("正在下載語言偵測模型…") : L.T("語言偵測模型還沒下載，下載好之前錄音不會自動偵測"), 12, color: Ui.Signal),
-                busy ? null : Ui.Button(L.T("下載"), () => host.Models.Start(ModelStore.Model.LanguageDetection))));
+            var taken = host.HotKeyConflicts();
+            conflicts.Visibility = taken.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            conflicts.Text = L.F("被別的 app 佔用，按了沒有反應：%@", MeetingLanguages.UiList([.. taken.Select(GlobalHotKeys.Display)]));
         }
-        language.Children.Add(Note(L.F("開始錄音後聽約 10 秒，判斷是哪一種語言（%@）；跟會議語言不同而且有把握時會自動切換，錄音畫面可以改回來。需要 60 MB 的語言偵測模型。", MeetingLanguages.UiNames(MeetingLanguages.Detectable))));
-        return language;
+
+        // 會議結束（M§69、R95）、很久沒人說話（M§35、R48.5）。偵測會議的提醒關著時不知道會議什麼時候結束，
+        // 只看有沒有人說話；兩個鍵還是一起寫（R181.5）
+        StackPanel AutoStop() => S.MeetingDetection
+            ? Merged(L.T("自動停止錄音"), L.T("會議結束倒數 60 秒後停止，或 30 分鐘沒人說話時停止。停止前都會先提醒。"),
+                [(L.T("會議結束時"), AppSettings.AutoStopOnMeetingEndKey), (L.T("很久沒人說話時"), AppSettings.IdleStopKey)])
+            : Merged(L.T("自動停止錄音"), L.T("30 分鐘沒人說話時停止，停止前會先提醒。"), [("", AppSettings.IdleStopKey)], also: [AppSettings.AutoStopOnMeetingEndKey]);
     }
+
+    // MARK: 轉錄（R4、R12、R181）：正式轉錄和即時逐字稿；語言；說話者
 
     FrameworkElement Transcription()
     {
-        var transcription = Ui.Column(12);
         // 正式轉錄引擎（R4.1、M§32.3；Qwen3-ASR 見 design-windows §8.4）
-        var engine = S.TranscriptionEngine;
         // 「建議」跟著預設（「中文的字」是簡體的建議 Qwen3-ASR，M§138.1）
         var simplified = S.ChineseScript == "simplified";  // l10n-skip
         var engines = new List<(string, string)>
@@ -1305,75 +1310,48 @@ public sealed class SettingsWindow : Window
         };
         // 企業伺服器（R50.1）：登入過、公司沒有關掉伺服器轉錄（R50.9）才有。存著 server、公司卻不提供時顯示實際會用的 Breeze
         if (host.Enterprise.Transcribes) engines.Insert(0, ("server", host.Enterprise.DisplayName));
-        var shown = engine is "qwen" or "system" || engine == "server" && host.Enterprise.Transcribes ? engine : "breeze";
-        transcription.Children.Add(Ui.Combo(engines, shown, e =>
-        {
-            S.Set(AppSettings.TranscriptionEngineKey, e);
-            if (e == "qwen") host.Models.AutoStart(ModelStore.Model.Qwen);
-            host.Gpu.OfferQwenGpu();
-            host.Runner.Wake();
-            Show();
-        }, L.T("正式轉錄")));
-        transcription.Children.Add(Note(engine switch
-        {
-            "server" => host.Enterprise.Named(
-                L.F("錄音會送到 %@（公司的伺服器）轉錄，轉完就刪；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。", host.Enterprise.Host),
-                L.T("錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。忙碌時會等，也可以改在這台電腦轉錄。")),
-            "system" => L.T("速度快很多，下載也小；但不參考詞彙表，英文專有名詞、人名比較容易錯。"),
-            // 簡體的逐字稿本來就不轉繁體（M§32.5）
-            "qwen" => (simplified
-                ? L.T("會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。")
-                : L.T("會參考詞彙表，多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。")) + OtherEngines(),
-            _ => L.T("會參考詞彙表，中英夾雜、專有名詞比較準；聯發科開源的台灣模型，需要下載約 1.7 GB。") + OtherEngines(),
-        }));
-        transcription.Children.Add(Ui.Toggle(L.T("轉錄時辨識說話者"), S.Diarize, on => S.Set(AppSettings.DiarizeKey, on)));
-        // 喇叭的回音（R123、M§97）
-        transcription.Children.Add(Ui.Toggle(L.T("轉錄前消除喇叭的回音"), S.EchoCancellation, on => S.Set(AppSettings.EchoCancellationKey, on)));
-        transcription.Children.Add(Note(L.T("錄「麥克風＋電腦聲音」時，用喇叭開會的話麥克風也會收到對方的聲音。轉錄前先拿電腦聲音把這些回音扣掉，對方說的話比較不會聽錯；戴耳機、沒有回音時不會改動。錄音檔保留原本的聲音。")));
-        transcription.Children.Add(Ui.Toggle(L.T("錄音中顯示即時逐字稿"), S.LiveTranscription, on => S.Set(AppSettings.LiveTranscriptionKey, on)));
-        return transcription;
+        var engine = S.TranscriptionEngine is "qwen" or "system" || S.TranscriptionEngine == "server" && host.Enterprise.Transcribes ? S.TranscriptionEngine : "breeze";
+        return Ui.Column(16,
+            Ui.Setting(Ui.Combo(engines, engine, e =>
+            {
+                S.Set(AppSettings.TranscriptionEngineKey, e);
+                if (e == "qwen") host.Models.AutoStart(ModelStore.Model.Qwen);
+                host.Gpu.OfferQwenGpu();
+                host.Runner.Wake();
+                Show();
+            }, L.T("正式轉錄")),
+            // 選到的引擎一句話。Breeze、Qwen3-ASR 只有中文、英文會議用，其他語言用哪個模型寫在「模型與空間」（M§41.3）
+            engine switch
+            {
+                "server" => host.Enterprise.Named(L.F("錄音會送到 %@（公司的伺服器）轉錄，轉完就刪。", host.Enterprise.Host),
+                    L.T("錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘。")),
+                "system" => L.T("速度快很多，下載也小；不參考詞彙表，專有名詞和人名比較容易錯。"),
+                // 簡體的逐字稿本來就不轉繁體（M§32.5）
+                "qwen" => simplified ? L.T("中文、英文會議用，大陸口音、多人會議比較不會漏字。在這台電腦上跑，不連網，約 2.5 GB。")
+                    : L.T("中文、英文會議用，多人會議比較不會漏字。在這台電腦上跑，不連網，約 2.5 GB。"),
+                _ => L.T("中文、英文會議用，中英夾雜、專有名詞比較準。在這台電腦上跑，不連網，約 1.7 GB。"),
+            }),
+            Ui.Setting(Ui.Toggle(L.T("錄音中顯示即時逐字稿"), S.LiveTranscription, on => S.Set(AppSettings.LiveTranscriptionKey, on))));
     }
 
-    FrameworkElement Alerts()
+    FrameworkElement Languages()
     {
-        var alerts = Ui.Column(12);
-        // 會議結束時倒數自動停止（R95、M§69）：偵測會議關掉時停用
-        var autoStop = Ui.Toggle(L.T("會議結束時自動停止錄音"), S.AutoStopOnMeetingEnd, on => S.Set(AppSettings.AutoStopOnMeetingEndKey, on));
-        autoStop.IsEnabled = S.MeetingDetection;
-        alerts.Children.Add(Ui.Toggle(L.T("偵測到線上會議時提醒錄音"), S.MeetingDetection, on =>
+        // 會議語言（R12.4、M§16.3）；開始錄音後聽到別的語言會自動換（R16、M§18.8）
+        var language = Ui.Column(16, Ui.Setting(
+            Ui.Combo(MeetingLanguages.All.Select(l => (l, l.Name())), S.DefaultMeetingLanguage, l => S.Set(AppSettings.DefaultMeetingLanguageKey, l.Code()), L.T("預設會議語言")),
+            L.T("新的錄音和匯入先用這個語言，聽到別的語言會自動換。")));
+        // 模型沒下載好（下載失敗、暫停）就不會自動換，要讓人知道
+        if (!host.Models.IsInstalled(ModelStore.Model.LanguageDetection))
         {
-            S.Set(AppSettings.MeetingDetectionKey, on);
-            autoStop.IsEnabled = on;
-        }));
-        alerts.Children.Add(autoStop);
-        alerts.Children.Add(Note(L.T("Zoom、Teams、Webex、Google Meet（瀏覽器）等開始用麥克風、拾音沒在錄音時提醒你，不會自動開始錄音。會議 app 停止用麥克風時倒數 60 秒，沒按「繼續錄」就停止並轉錄；關掉「自動停止」時只問要不要停止。")));
-        foreach (var app in host.Detector.Muted)
-            alerts.Children.Add(Ui.Bar(null, Ui.Text(L.F("不提醒：%@", MeetingDetector.DisplayName(app)), 13), Ui.Link(L.T("恢復提醒"), () => { host.Detector.Unmute(app); Show(); })));
-        // 錄音島（M§57、R81.8、design-windows §11.21）
-        alerts.Children.Add(Ui.Toggle(L.T("在螢幕上方顯示錄音島"), S.RecordingIsland, on => S.Set(AppSettings.RecordingIslandKey, on)));
-        alerts.Children.Add(Note(L.T("錄音中在螢幕上方正中間顯示錄音的時間和提醒，全螢幕開會、分享畫面時也看得到，分享畫面拍不到它。偵測到線上會議時的「要開始錄音嗎？」也在這裡。")));
-        // 忘了停止錄音（M§35、R48.5）
-        alerts.Children.Add(Ui.Toggle(L.T("很久沒人說話時提醒，30 分鐘後自動停止"), S.IdleStop, on => S.Set(AppSettings.IdleStopKey, on)));
-        alerts.Children.Add(Note(L.T("錄音中 15 分鐘沒人說話時提醒你；再 15 分鐘還是沒人說話就自動停止，只轉錄到最後有人說話的地方，錄音檔完整保留。")));
-        alerts.Children.Add(Ui.Toggle(L.T("全域快捷鍵 Ctrl+Alt+Shift+R：在其他 app 裡也能開始或停止錄音"), S.GlobalHotKey, on =>
-        {
-            S.Set(AppSettings.GlobalHotKeyKey, on);
-            host.HotKeyError = host.HotKeys.SetRecordEnabled(on);
-            Show();
-        }));
-        if (S.GlobalHotKey && host.HotKeyError is { } error) alerts.Children.Add(Ui.Text(L.F("沒辦法註冊 Ctrl+Alt+Shift+R：%@", error), 12, color: Ui.Danger));
-        alerts.Children.Add(Ui.Toggle(L.T("錄音中按 Ctrl+Alt+Shift+B 標記重點（在其他 app 裡也能用）"), S.BookmarkHotKey, on =>
-        {
-            S.Set(AppSettings.BookmarkHotKeyKey, on);
-            host.HotKeys.SetBookmarkEnabled(on && host.Recorder.IsRecording);
-        }));
-        // 暫停麥克風（R116.6、M§90.1）
-        alerts.Children.Add(Ui.Toggle(L.T("錄音中按 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（在其他 app 裡也能用）"), S.MicHotKey, on =>
-        {
-            S.Set(AppSettings.MicHotKeyKey, on);
-            host.HotKeys.SetMicEnabled(on && host.Recorder.IsRecording);
-        }));
-        return alerts;
+            var busy = host.Models.StateOf(ModelStore.Model.LanguageDetection).IsBusy;
+            language.Children.Add(Ui.TwoColumns(Ui.Text(busy ? L.T("正在下載語言偵測模型…") : L.T("語言偵測模型還沒下載，下載好之前不會自動換語言"), 12, color: Ui.Signal),
+                busy ? null : Ui.Button(L.T("下載"), () => host.Models.Start(ModelStore.Model.LanguageDetection))));
+        }
+        // 中文的字（R71、M§47.3）
+        language.Children.Add(Ui.Setting(
+            Ui.Combo(new[] { ("traditional", L.T("繁體（台灣）")), ("simplified", L.T("簡體")) }, S.ChineseScript, v => { S.Set(AppSettings.ChineseScriptKey, v); Show(); }, L.T("中文的字")),
+            L.T("只影響中文會議的逐字稿、會議紀錄和匯出，已經做好的會議不會變。")));
+        return language;
     }
 
     // MARK: 模型與空間（R9.4、R10.3、R108）：模型清單、儲存空間
@@ -1440,15 +1418,16 @@ public sealed class SettingsWindow : Window
                     _ => L.T("還沒檢查：下一次正式轉錄時檢查。"),
                 }));
         }
-        // 下載來源（R157、M§132.4）：連不到 Hugging Face、而且是簡體介面或地區是中國大陸時，上面加一列提示（同模型列的兩行：標題、小字）和「改用 hf-mirror.com」
+        // 下載來源（R157、M§132.4）：平常都從官方下載、不出現（R181.10）。連不到 Hugging Face、而且是簡體介面或地區是中國大陸時，上面加一列提示（同模型列的兩行：標題、小字）和「改用 hf-mirror.com」
         var source = S.ModelDownloadSource;
         if (ModelSource.SuggestsMirror(source, host.Models.ConnectivityFailed, L.Simplified, System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName))
-            models.Children.Add(Ui.Bar(null,
+            models.Children.Add(Ui.TwoColumns(
                 Ui.Column(4, Ui.Text(L.T("連不到 Hugging Face"), 14), Ui.Caption(L.T("在中國大陸的話，可以改從 hf-mirror.com 下載。"))),
-                Ui.Button(L.T("改用 hf-mirror.com"), () => ChooseModelSource(ModelSource.Mirror)), 12));
-        models.Children.Add(Ui.Combo(new[] { (ModelSource.HuggingFace, L.T("Hugging Face（官方）")), (ModelSource.Mirror, L.T("hf-mirror.com（鏡像）")) },
-            source, ChooseModelSource, L.T("下載來源")));
-        models.Children.Add(Note(L.T("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")));
+                Ui.Button(L.T("改用 hf-mirror.com"), () => ChooseModelSource(ModelSource.Mirror))));
+        if (ModelSource.ShowsPicker(source, host.Models.ConnectivityFailed))
+            models.Children.Add(Ui.Setting(Ui.Combo(new[] { (ModelSource.HuggingFace, L.T("Hugging Face（官方）")), (ModelSource.Mirror, L.T("hf-mirror.com（鏡像）")) },
+                source, ChooseModelSource, L.T("下載來源")),
+                L.T("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")));
         return models;
     }
 
@@ -1476,7 +1455,7 @@ public sealed class SettingsWindow : Window
         return Ui.Column(10,
             Ui.Bar(Ui.Text(MeetingLanguages.Ui("錄音", "Recordings"), 14), null, Ui.Text(Recorder.ByteCount(audio), 14, color: Ui.Secondary)),
             Ui.Bar(Ui.Text(L.T("模型"), 14), null, Ui.Text(Recorder.ByteCount(modelBytes), 14, color: Ui.Secondary)),
-            Ui.Toggle(L.T("轉錄完成後把錄音壓縮成 m4a（約每小時 43 MB）"), S.CompressAudio, on => S.Set(AppSettings.CompressAudioKey, on)),
+            Ui.Setting(Ui.Toggle(L.T("轉錄完成後把錄音壓縮成 m4a（約每小時 43 MB）"), S.CompressAudio, on => S.Set(AppSettings.CompressAudioKey, on))),
             Ui.Bar(Ui.Text(L.T("資料位置"), 14), null, place));
     }
 
@@ -1523,7 +1502,7 @@ public sealed class SettingsWindow : Window
             ModelStore.State.Paused or ModelStore.State.Failed => Download(Ui.Button(L.T("繼續下載"), () => host.Models.Start(model))),
             _ => Download(Ui.Button(L.T("下載"), () => host.Models.Start(model), accent: true)),
         };
-        return Ui.Bar(null, left, right, 12);
+        return Ui.TwoColumns(left, right);
     }
 
     /// <summary>模型的「刪除…」（R160.8：會開確認的加「…」）：確認同一種彈窗（R106.2）；正在轉錄時停用，滑過寫原因（R160.7）</summary>
@@ -1548,7 +1527,7 @@ public sealed class SettingsWindow : Window
         return Ui.Reasoned(button, reason ?? L.T("正在轉錄，完成後才能刪除模型"));
     }
 
-    // MARK: 一般（R108）：介面語言、顯示、引導和搜尋索引、匿名使用統計（原本「進階」的一部分）
+    // MARK: 一般（R108、R181.7）：介面語言、顯示、更新、疑難排解、匿名使用統計
 
     FrameworkElement General()
     {
@@ -1557,28 +1536,33 @@ public sealed class SettingsWindow : Window
         // 語言的名稱用各自的語言寫
         var language = Ui.Combo(new[] { ("", L.T("跟著 Windows")), ("zh", "繁體中文"), ("zh-Hans", "简体中文"), ("en", "English") }, S.String(AppSettings.InterfaceLanguageKey) ?? "",  // l10n-skip
             v => { S.Set(AppSettings.InterfaceLanguageKey, v.Length == 0 ? null : v); App.Current.Notice(L.T("重新打開拾音後換成新的介面語言")); }, L.T("介面語言"));
-        column.Children.Add(Section(L.T("介面"), language));
         // 會議內容的文字大小（R59.1）：快捷鍵改的也是這個設定
         var levels = Enumerable.Range(TextSizes.Min, TextSizes.Max - TextSizes.Min + 1);
         var textSize = Ui.Combo(levels.Select(l => (l, TextSizes.Label(l))), S.TextSize, l => S.Set(AppSettings.TextSizeKey, (double)l), L.T("會議內容的文字大小"));
         // 分享畫面時藏起拾音的視窗（R77、design-windows §11.19）
         var hide = Ui.Toggle(L.T("分享畫面時藏起拾音的視窗"), S.HideFromScreenSharing, on => { S.Set(AppSettings.HideFromScreenSharingKey, on); WindowCapture.Set(on); });
-        column.Children.Add(Section(L.T("顯示"), textSize, Note(L.T("紀錄、逐字稿、提問、即時逐字稿和我的筆記的文字。也可以用 Ctrl+加號、Ctrl+減號調整，Ctrl+0 回到標準大小。")),
-            hide, Note(L.T("打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時，別人看不到拾音（例如其他會議的紀錄）。截圖、螢幕錄影也拍不到拾音。"))));
+        column.Children.Add(Section(L.T("顯示"), Ui.Column(16, Ui.Setting(language),
+            Ui.Setting(textSize, L.T("紀錄、逐字稿、提問、即時逐字稿和我的筆記的文字。也可以用 Ctrl+加號、Ctrl+減號調整，Ctrl+0 回到標準大小。")),
+            Ui.Setting(hide, L.T("打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時，別人看不到拾音（例如其他會議的紀錄）。截圖、螢幕錄影也拍不到拾音。")))));
+        var version = Ui.Bar(Ui.Text(L.T("目前版本"), 14), null, Ui.Text(host.Version, 14, color: Ui.Secondary));
+        if (host.Updater is { } updater)
+        {
+            (updateRows, updateLabel, updateBar) = (Ui.Column(8), null, null);
+            FillUpdate(updater);
+        }
+        else updateRows = null;
+        column.Children.Add(Section(L.T("更新"), version,
+            updateRows is null ? Note(L.T("這個版本沒有更新金鑰（開發版），不會檢查更新。")) : updateRows,
+            Ui.Button(L.T("關於拾音"), () => App.Current.ShowAbout())));
         rebuildSearch = Ui.Button(L.T("重建搜尋索引"), () => _ = RebuildSearchIndex());
         Ui.Busy(rebuildSearch, rebuildingSearch);
-        column.Children.Add(Section(L.T("其他"),
+        column.Children.Add(Section(L.T("疑難排解"),
             Ui.Button(L.T("重新顯示首次使用引導"), () => { S.Set(AppSettings.OnboardingKey, false); App.Current.ShowOnboarding(); }),
-            rebuildSearch));
-        // 從網址匯入的使用說明（R156.3、M§131.2）：同意的時間、撤回
-        if (MediaImport.Consented(S) && MediaImport.ConsentDate(S) is { } agreed)
-            column.Children.Add(Section(L.T("從網址匯入"), Ui.Bar(Ui.Text(L.F("已同意使用說明（%@）", DateText.String(DateOnly.FromDateTime(agreed.LocalDateTime))), 14), null,
-                Ui.Button(L.T("撤回同意"), () => { host.Controller.WithdrawMediaImportConsent(); Show(); }, tooltip: L.T("排著的、下載中的也會取消")))));
-        else
-            column.Children.Add(Section(L.T("從網址匯入"), Note(L.T("第一次從網址匯入影片、音檔時會先說明，同意後才能用。"))));
+            rebuildSearch,
+            Ui.Button(L.T("回報問題…"), () => App.Current.ShowReport())));
         // 匿名使用統計（M§30.5、R40.4）：有統計網址的版本才有。放在最下面、只留一行，開關收在「詳細…」裡
         if (host.Usage.IsOffered)
-            column.Children.Add(Ui.Card(Ui.Bar(Ui.Text(L.T("匿名使用統計"), 14), null, Ui.Button(L.T("詳細…"), ShowUsageStats))));
+            column.Children.Add(Ui.Card(Ui.TwoColumns(Centered(Ui.Text(L.T("匿名使用統計"), 14)), Ui.Button(L.T("詳細…"), ShowUsageStats))));
         return column;
     }
 
@@ -1609,40 +1593,30 @@ public sealed class SettingsWindow : Window
         }
     }
 
-    /// <summary>yt-dlp（從網址匯入用，R156.4、M§131.3）：裝了才列，版本、大小、刪除（下次用到再下載）</summary>
-    FrameworkElement? MediaToolSection()
+    /// <summary>
+    /// 從網址匯入（R156.3、R156.4、M§131，同 Mac 的 MediaImportSection）：同意過的使用說明可以撤回；下載過 yt-dlp 才列它的版本、大小、刪除（下次用到再下載）。
+    /// 沒用過的人整段不出現（R181.10）
+    /// </summary>
+    FrameworkElement? MediaImportSection()
     {
-        if (!MediaTool.IsInstalled(host.Paths, S)) return null;
-        var detail = Ui.Text(Shiyin.Services.Capture.Recorder.ByteCount(MediaTool.InstalledSize(host.Paths, S)), 12, color: Ui.Secondary);
-        _ = FillVersion();
-        async Task FillVersion()
+        var rows = new List<UIElement>();
+        if (MediaImport.Consented(S) && MediaImport.ConsentDate(S) is { } agreed)
+            rows.Add(Ui.TwoColumns(Centered(Ui.Text(L.F("已同意使用說明（%@）", DateText.String(DateOnly.FromDateTime(agreed.LocalDateTime))), 14)),
+                Ui.Button(L.T("撤回同意"), () => { host.Controller.WithdrawMediaImportConsent(); Show(); }, tooltip: L.T("排著的、下載中的也會取消"))));
+        if (MediaTool.IsInstalled(host.Paths, S))
         {
-            if (await MediaTool.InstalledVersion(host.Paths, S) is { } version) detail.Text = version + " · " + detail.Text;
+            var size = Recorder.ByteCount(MediaTool.InstalledSize(host.Paths, S));
+            var name = Ui.Text($"yt-dlp · {size}", 14);
+            _ = FillVersion();
+            async Task FillVersion()
+            {
+                if (await MediaTool.InstalledVersion(host.Paths, S) is { } version) name.Text = $"yt-dlp {version} · {size}";
+            }
+            var delete = Ui.Button(L.T("刪除"), () => { MediaTool.Remove(host.Paths, S); Show(); });
+            delete.IsEnabled = host.Runner.Running(JobLane.Download) is null;
+            rows.Add(Ui.TwoColumns(Ui.Column(2, name, Note(L.T("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。"))), delete));
         }
-        var delete = Ui.Button(L.T("刪除"), () => { MediaTool.Remove(host.Paths, S); Show(); });
-        delete.IsEnabled = host.Runner.Running(JobLane.Download) is null;
-        return Section(L.T("從網址匯入"), Ui.Bar(Ui.Column(2, Ui.Text("yt-dlp", 14), detail), null, delete),  // l10n-skip
-            Note(L.T("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。")));
-    }
-
-    // MARK: 檢查與更新（R10.6、R108）：目前版本、更新；回報問題、關於拾音（原本「進階」的更新、其他）
-
-    FrameworkElement Status()
-    {
-        var column = Ui.Column(16);
-        var update = Ui.Column(8, Ui.Bar(Ui.Text(L.T("目前版本"), 14), null, Ui.Text(host.Version, 14, color: Ui.Secondary)));
-        if (host.Updater is { } updater)
-        {
-            (updateRows, updateLabel, updateBar) = (Ui.Column(8), null, null);
-            FillUpdate(updater);
-            update.Children.Add(updateRows);
-        }
-        else update.Children.Add(Note(L.T("這個版本沒有更新金鑰（開發版），不會檢查更新。")));
-        column.Children.Add(Section(L.T("更新"), update));
-        column.Children.Add(Section(L.T("其他"),
-            Ui.Button(L.T("回報問題…"), () => App.Current.ShowReport()),
-            Ui.Button(L.T("關於拾音"), () => App.Current.ShowAbout())));
-        return column;
+        return rows.Count == 0 ? null : Section(L.T("從網址匯入"), [.. rows]);
     }
 
     // MARK: 讓 AI 工具讀取會議（本地 MCP，R69、M§44.4、design-windows §11.12）、AI 工具可以做的事（R158、M§133.5、design-windows §11.80）
@@ -1653,7 +1627,7 @@ public sealed class SettingsWindow : Window
         var enabled = S.McpEnabled && !blocked;
         var toggle = Ui.Toggle(L.T("讓 AI 工具讀取會議"), enabled, on => { if (on) S.Set(AppSettings.McpEnabledKey, true); else S.Remove(AppSettings.McpEnabledKey); Show(); });
         toggle.IsEnabled = !blocked;
-        var column = Ui.Column(10, toggle, Note(blocked ? L.T("公司的企業伺服器關掉了這個功能。")
+        var column = Ui.Column(10, Ui.Setting(toggle, blocked ? L.T("公司的企業伺服器關掉了這個功能。")
             : L.T("Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿，拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。")));
         if (!enabled) return column;
         column.Children.Add(McpAccessChoice());
@@ -1996,13 +1970,13 @@ public sealed class SettingsWindow : Window
             // 關掉時立刻清掉還沒送的資料（R40.4），打開時建立今天的匯總
             if (on) usage.Touch(); else usage.ClearPending();
         });
-        var reset = Ui.Text("", 13, color: Ui.Secondary);
+        var reset = Centered(Ui.Text("", 13, color: Ui.Secondary));
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("匿名使用統計")),
-            Content = Ui.Column(12, toggle,
+            Content = Ui.Column(12,
                 // 顯示卡的種類只有 Windows 送（R176.10），所以跟 Mac 的字不一樣
-                Ui.Text(L.T("每天送一份匿名的使用統計給拾音的開發者：版本、系統、處理器和顯示卡的種類、錄音和轉錄了幾分鐘、用了哪些功能和設定、失敗幾次和哪一種失敗。不會送會議標題、逐字稿、會議紀錄、人名、聲紋或任何檔案。"), 13, color: Ui.Secondary),
+                Ui.Setting(toggle, L.T("每天送一份匿名的使用統計給拾音的開發者：版本、系統、處理器和顯示卡的種類、錄音和轉錄了幾分鐘、用了哪些功能和設定、失敗幾次和哪一種失敗。不會送會議標題、逐字稿、會議紀錄、人名、聲紋或任何檔案。")),
                 Ui.Row(10, Ui.Button(L.T("重設匿名 ID"), () => { usage.ResetInstallId(); reset.Text = L.T("已重設匿名 ID"); }), reset)),
             CloseButtonText = L.T("完成"), DefaultButton = ContentDialogButton.Close,
         };

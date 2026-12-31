@@ -856,38 +856,36 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 驗證：Mac 上 `dotnet test`（標準答案；`MeetingEditTests` 的裁切加刪段、合併、裁切加分成兩場的套用和還原逐欄比對、錄音逐個取樣比對、30 天清除、擋下來、`PlanPcmStream` 的換取樣率和補安靜、編輯畫面的狀態和說明文字）；虛擬機用控制通道、UI Automation、真的滑鼠和鍵盤（`uia.sh`）操作，截圖淺色、深色、英文。`uia.ps1` 多了 `dragat <視窗> <名稱> <橫向的位置 0～1> <往右幾個像素> [ctrl|shift]`（真的滑鼠在元件裡按下、橫著拖、放開；0 是點一下：拖把手、在波形上選一段、點波形移播放頭）、`range <視窗> <名稱> [值]`（讀、設 RangeValue）、`key` 的 `shift`。2026-11-17 輔助使用巡檢：150%（桌面 1352×908，主視窗最小時的卡片）、對比主題「水生」「沙漠」、只用鍵盤（Tab 一圈、空白鍵、← →、Shift、Delete、Enter、Esc，逐字稿 ↓、Shift+↓、Delete）、UI Automation 的名稱、值和說明；開著時換對比主題、深淺色；下載模型時打開編輯畫面、試聽、拖曳選取，連拍確認分頁列不會跑到上面。
 - 跟 Mac 不同、還沒在真的 Windows 電腦上確認的：試聽真的出聲音時跳過刪掉的段落聽起來對不對（虛擬機沒有音效裝置，用 `debugMutePreview` 的時鐘驗播放頭）；精確式觸控板的捏合（虛擬機只送得出 Ctrl＋滾輪）；朗讀程式真的唸出把手、播放位置（UI Automation 讀得到名稱、時間、說明，但虛擬機裡用 UIAutomationClient 聽不到 PropertyChanged，連平台的 Slider 也聽不到，按 ← → 時唸不唸新的時間要真的開朗讀程式聽）；分頁列畫到覆蓋層上面在真的顯示卡上會不會發生（虛擬機是軟體繪圖；不重建會議頁之後兩邊都不會再觸發）。時間軸的縮放滑桿唸的是對數的值（平台的 Slider），沒改。
 
-### 11.41 設定：左邊導覽十一項（R108.7，M§82、D184）
+### 11.41 設定：左邊導覽八項（R108.7、R181.7，M§82、M§150.6、D184）
 
-- **版面**：`NavigationView`（`PaneDisplayMode = Left`，拿掉收合鈕、上一頁、內建的「設定」，`OpenPaneLength` 248），十一項分四組，組和組之間 `NavigationViewItemSeparator`（Mac 是組和組之間空一點）。右邊：上面是那一頁的名稱（24 號粗體，不跟著捲，同 Windows 設定），下面捲動的內容（左右 28 的邊，靠上：只有一張卡片的頁面不會被拉到視窗底）。代號、順序、分組、名稱、搜尋的關鍵字在 `Shiyin.Services/SettingsPages.cs`（測試讀 Mac 的 `SettingsView.swift` 比對代號和分組）。
-- **每一頁**（R108.6：原本四頁的段落照搬，項目、存的鍵、說明文字不變；只有一段的頁面不再放段落標題，同 Mac）：
+- **版面**：`NavigationView`（`PaneDisplayMode = Left`，拿掉收合鈕、上一頁、內建的「設定」，`OpenPaneLength` 248），八項分三組，組和組之間 `NavigationViewItemSeparator`（Mac 是組和組之間空一點）。右邊：上面是那一頁的名稱（24 號粗體，不跟著捲，同 Windows 設定），下面捲動的內容（左右 28 的邊，靠上：只有一張卡片的頁面不會被拉到視窗底）。代號、順序、分組、名稱、搜尋的關鍵字在 `Shiyin.Services/SettingsPages.cs`（測試讀 Mac 的 `SettingsView.swift` 比對代號和分組）。
+- **每一頁**（只有一段的頁面不放段落標題，同 Mac）：
 
-| 頁（代號） | 內容（原本在哪） |
+| 頁（代號） | 內容 |
 |---|---|
-| 整理工具（provider） | 原「整理工具」去掉範本 |
-| 範本（templates） | 原「整理工具」的範本 |
-| 錄音（recording） | 錄音來源、提醒與快捷鍵（原「錄音與轉錄」） |
-| 轉錄（transcription） | 轉錄（正式轉錄、說話者辨識、即時逐字稿）、語言（原「錄音與轉錄」，順序同 Mac） |
-| 模型與空間（models） | 模型清單（原「錄音與轉錄 → 轉錄」，含顯示卡加速的元件）、儲存空間（原「進階」） |
-| 說話者（speakers）、詞彙表（glossary） | 原「說話者與詞彙」的兩段 |
-| 一般（general） | 介面（介面語言）、顯示、其他（重新顯示首次使用引導、重建搜尋索引）、匿名使用統計（原「進階」） |
-| AI 工具（ai）、企業伺服器（enterprise） | 原「進階」的那一段 |
-| 檢查與更新（status） | 更新（目前版本、檢查更新）、其他（回報問題…、關於拾音）（原「進階」） |
+| 整理工具（provider） | 選哪一個、API key、模型、轉錄完成後自動整理 |
+| 範本（templates） | 範本 |
+| 錄音（recording） | 錄音來源、麥克風、提醒與快捷鍵 |
+| 轉錄（transcription） | 正式轉錄、即時逐字稿、語言、說話者（記住聲音、我的聲音、認識的人） |
+| 模型與空間（models） | 模型清單（含顯示卡加速的元件）、從網址匯入（用過才有）、儲存空間 |
+| 一般（general） | 顯示（介面語言、文字大小、分享畫面時藏起）、更新（目前版本、檢查更新、關於拾音）、疑難排解（重新顯示首次使用引導、重建搜尋索引、回報問題…）、匿名使用統計 |
+| AI 工具（ai）、帳號（enterprise） | 讓 AI 工具讀取會議；拾音雲端、公司的伺服器 |
 
-- **圖示**：Segoe Fluent Icons 的字（整理工具 E8BD Message、範本 E8A5 Document、錄音 E720 Microphone、轉錄 E9D9 Diagnostic、模型與空間 EDA2 HardDrive、說話者 E716 People、詞彙表 E82D Dictionary、一般 E713 Setting、AI 工具 EA86 Puzzle、企業伺服器 E825 Bank、檢查與更新 E895 Sync），上 Mac 那一項的顏色，**沒有底色方塊**：Windows 11 的設定是彩色的圖示加文字，WinUI 的 `NavigationViewItem` 本來也是一個圖示加文字；Mac 的彩色方塊是 macOS 系統設定的樣子。淺色調深、深色調亮，在導覽的底色上對比 3.8:1 以上（Mac 的橘、青、綠直接放在淺色底上不到 3:1）。對比主題時不上色，跟著項目的文字顏色。開著設定時換深淺色、對比主題：圖示重新上色、這一頁重畫（原本設定開著時換主題，自己的顏色要重開視窗才換）。
+- **圖示**：Segoe Fluent Icons 的字（整理工具 E8BD Message、範本 E8A5 Document、錄音 E720 Microphone、轉錄 E9D9 Diagnostic、模型與空間 EDA2 HardDrive、一般 E713 Setting、AI 工具 EA86 Puzzle、帳號 E77B Contact），上 Mac 那一項的顏色，**沒有底色方塊**：Windows 11 的設定是彩色的圖示加文字，WinUI 的 `NavigationViewItem` 本來也是一個圖示加文字；Mac 的彩色方塊是 macOS 系統設定的樣子。淺色調深、深色調亮，在導覽的底色上對比 3.8:1 以上（Mac 的橘、青、綠直接放在淺色底上不到 3:1）。對比主題時不上色，跟著項目的文字顏色。開著設定時換深淺色、對比主題：圖示重新上色、這一頁重畫（原本設定開著時換主題，自己的顏色要重開視窗才換）。
 - **底色**：導覽是主視窗側欄的顏色（`Ui.SidebarBackground`，淺色 #F7F7F7、深色 #2B2B2B），右邊是 NavigationView 自己的內容層（左上角圓角、細框），卡片照舊。
 - **搜尋**（R108.4）：`NavigationView.AutoSuggestBox`（導覽上方，無障礙名稱「搜尋設定」，沒有建議清單）。打字時只留名稱或關鍵字對得上的項目（`SettingsPages.Find`，不分大小寫），分隔線只留在兩組看得到的項目中間；只剩一項時直接選它；Enter 選第一項。關鍵字同 Mac，只列 Windows 有的項目：Mac 才有的系統錄音權限、說話者辨識的模型、環境檢查不列；Windows 才有的介面語言、顯示卡加速、回報問題、關於拾音加上。選到的那一項被篩掉、再出現時，NavigationView 的選取條不見了（2026-11-17 虛擬機），排好之後重新選一次。
-- **鍵盤**：導覽 `SelectionFollowsFocus`：↑ ↓ 換頁（同 Windows 設定、Mac 的側欄；預設只移焦點，要再按 Enter 或空白鍵）。打開設定時焦點在搜尋框，Tab 到選到的那一項、再 Tab 到那一頁的內容。打開時、從別的地方指定頁面時，導覽捲到看得到選到的那一項（`StartBringIntoView`：150% 縮放、視窗矮的時候「檢查與更新」在捲動範圍外）。導覽每一項的 UI Automation 名稱是頁名。
+- **鍵盤**：導覽 `SelectionFollowsFocus`：↑ ↓ 換頁（同 Windows 設定、Mac 的側欄；預設只移焦點，要再按 Enter 或空白鍵）。打開設定時焦點在搜尋框，Tab 到選到的那一項、再 Tab 到那一頁的內容。打開時、從別的地方指定頁面時，導覽捲到看得到選到的那一項（`StartBringIntoView`：150% 縮放、視窗矮的時候最下面那一項在捲動範圍外）。導覽每一項的 UI Automation 名稱是頁名。
 - **對比主題**（2026-11-17「水生」「沙漠」十一頁巡檢）：範本清單選到的那一列「預設」跟著列的前景色（`Ui.FollowForeground`；次要文字的顏色在反白的底上看不見），其他照 §11.3。
 - **重畫**（`Show`）：同一頁重畫（按了頁裡的按鈕、模型下載好了、登入狀態、換深淺色）只換內容，停在原來的捲動位置、焦點給新的同一顆（`RepaintFocus`，§11.91）；換頁才是新的、從最上面開始。6.6.2 以前按了頁裡的按鈕會跳回最上面、游標跑到「搜尋設定」（2026-12-30 虛擬機）。
 - **打字的欄位不整頁重畫**：「OpenAI 相容 API」的網址、模型邊打邊存，跟著變的（還沒準備好的原因、API key 的提醒、模型的「選擇」、送到哪裡的說明、上次測試的結果）就地改。原本離開網址那一格才存、整頁重畫：剛點的那一格、那顆按鈕被拆掉，貼上的 key 進到「搜尋設定」、Tab 出不了網址那一格。離開才就地改也不行：上面的紅字收起來，正在按的「測試整理工具」往上跳，那一下沒按到。「網址要以 http:// 或 https:// 開頭」離開那一格才說（還在打的不算錯），改對了馬上收起來。
 - 驗證（2026-12-30，虛擬機，真的滑鼠、按鍵）：打完網址點「API key」、按 Tab，字都進到 API key；填完模型直接點「測試整理工具」，第一下就有反應；範本頁捲到下面按「新增自訂段落」停在原位、直接打新的名稱；錄音來源用 ↑↓ 換、範本清單用 ↑↓ 換，焦點都在原來的地方；設定在背景時換深淺色，前面的視窗沒有換。
-- **記住頁面**（R108.5）：`settings.json` 的 `settingsPage`（鍵、值同 Mac 的 UserDefaults），換頁就記（值變了才寫）；存的不是十一頁的代號時是整理工具。
-- **視窗**：900×660（Mac 820×620），最小 720×500（同 Mac）、可以拉大。比 Mac 大：Windows 的下拉選單、開關的標題在控制項上面、字 14（Mac 13），同樣的內容要比較高；導覽 248 比 Mac 的側欄 220 寬（上面有搜尋框）。最小的時候範本的編輯欄很窄（範本清單固定 200 寬），照樣能用。
+- **記住頁面**（R108.5）：`settings.json` 的 `settingsPage`（鍵、值同 Mac 的 UserDefaults），換頁就記（值變了才寫）；併掉的那幾頁的代號開到併進去的那一頁（R181.7，`SettingsPages.Resolve`）；其他不認得的是整理工具。
+- **視窗**：900×660（Mac 820×620），最小 720×500（同 Mac）、可以拉大。比 Mac 大：字 14（Mac 13），同樣的內容要比較高；導覽 248 比 Mac 的側欄 220 寬（上面有搜尋框）。每一項的排法見 §11.101。最小的時候範本的編輯欄很窄（範本清單固定 200 寬），照樣能用。
 - **跟 Mac 不同的地方**：
-  - 一般多了「介面」（介面語言，D57）；檢查與更新沒有環境檢查、更新網址（Windows 本來就沒有），多了回報問題…、關於拾音（Windows 沒有選單列，原本放在進階的「其他」）。轉錄沒有「說話者辨識的模型」（Windows 沒有 Nemotron）；模型與空間沒有「第二版留下的檔案」。
+  - 一般多了介面語言（D57）、回報問題…、關於拾音（Windows 沒有選單列）；沒有環境檢查、更新網址（Windows 本來就沒有）。錄音多了「麥克風權限設定」（R181.11）。模型與空間沒有「第二版留下的檔案」。
   - 從別的地方打開設定時指定頁面（`App.ShowSettings(頁面)`）：會議頁的「設定整理工具」「打開設定」打開整理工具（公司的伺服器沒登入時打開企業伺服器，`SummarizerProblem.SettingsPage`）；企業伺服器的加入連結、瀏覽器登入完回來打開企業伺服器（原本是進階）。設定會記住上次的頁面，不指定的話會停在別頁。Mac 的 `openSettings()` 不能指定頁面，目前停在上次那頁。
   - 說明文字、使用說明裡的舊頁名（「設定 → 錄音與轉錄」「進階 → 企業伺服器」）照 R108.6 不改，同 Mac。
-- **DEBUG**：`open settings [頁面]`（代號、0～10、4.8 以前的 `names`／`advanced`／`storage` 當別名；沒給頁面時停在上次那頁）、`closewindow settings`、`settingssearch [文字]`（等於在搜尋框打字，沒給文字是清掉；回傳留下的頁面）；state 的 `settingsPage`（開著時目前的頁面）、`settingsSearch`、`settingsVisible`（導覽看得到的頁面）、`settingsPageStored`（settings.json 記住的）。
+- **DEBUG**：`open settings [頁面]`（代號、0～7、以前的 `speakers`／`names`／`status`／`advanced`／`storage` 當別名；沒給頁面時停在上次那頁）、`closewindow settings`、`settingssearch [文字]`（等於在搜尋框打字，沒給文字是清掉；回傳留下的頁面）；state 的 `settingsPage`（開著時目前的頁面）、`settingsSearch`、`settingsVisible`（導覽看得到的頁面）、`settingsPageStored`（settings.json 記住的）。
 - 驗證：Mac 上 `dotnet test`（`SettingsPagesTests`：代號和分組同 Mac、搜尋「麥克風」「API key」「快捷鍵」各只剩一頁、英文的名稱和搜尋、關鍵字都是設定視窗裡的字、舊頁名、記住的頁面寫進 settings.json）；虛擬機用 UI Automation 和真的滑鼠點導覽換頁、`uia.sh set 設定 '搜尋設定#1' <字>` 搜尋（同名的「搜尋設定」有三個元件，`#1` 是輸入框）、`uia.sh close` 關掉再按主視窗的齒輪、重開 app 停在上次那頁，`snapwin.ps1 place` 拉大、縮到比最小還小，淺色、深色、英文截圖。2026-11-17 輔助使用巡檢：150%、對比主題「水生」（十一頁）「沙漠」、只用鍵盤（搜尋框 Tab 到導覽、↑ ↓ 換頁、Tab 進內容、搜尋「轉錄」按 Enter 選第一項）、導覽的 UI Automation 名稱；停在「檢查與更新」關掉重開，頁面不會被 ↑ ↓ 換頁改掉、導覽捲到那一項。
 
 ### 11.42 會議中的畫面：截圖、照片對到時間點（R109.12，M§83、D186～D190、D173）
@@ -896,7 +894,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - **Core**（跟 Mac 逐字相同，標準答案比對）：migration `v16` 的 SQL 照抄（`MigrationSql.V16`）；`MeetingDocument.At`、`MeetingDetail.Screens`；提示詞的畫面區塊、長度、系統提示詞的規則、提問的規則（M§83.5）；匯出的 md、HTML（M§83.6）；`EditPlan` 的 `at`（M§83.7）；MCP 的 `get_transcript`、`get_meeting_notes`；封包的 `documents.json` 的 `at`。標準答案用 Mac 產生的 `*-screens`、`util/edit-plan.json`、`mcp/calls.json`、`export/`。
 - **截圖**（Platform 的 `ScreenShot.cs`，D173）：`Windows.Graphics.Capture`。游標所在的螢幕（`GetCursorPos` → `MonitorFromPoint`）→ `IGraphicsCaptureItemInterop.CreateForMonitor` → `Direct3D11CaptureFramePool.CreateFreeThreaded` 取第一個畫面 → `SoftwareBitmap` → JPEG（`BitmapEncoder`，長邊最多 2560、品質 0.85）。`IsCursorCaptureEnabled = false`、`IsBorderRequired = false`（Windows 11 不閃黃框）。拾音自己的視窗：錄音島本來就是 `WDA_EXCLUDEFROMCAPTURE`；截圖前把其他開著的視窗也設成排除，截完照 R77 的設定改回來。沒有權限詢問（Windows 不需要）。`GraphicsCaptureSession.IsSupported()` 是 false 時改用 GDI 的 `BitBlt`（排除的視窗一樣不會進去）。
-- **入口**：`RegisterHotKey` 第 3 組 Ctrl+Alt+Shift+S（只在錄音中註冊，`MOD_NOREPEAT`；被佔走時設定頁寫原因，同 §12）、設定 `screenshotHotKey`；錄音島展開的「截圖」；錄音畫面的「截圖」和 Ctrl+Shift+S。回饋：提示音、錄音島展開 1.5 秒顯示縮圖和「已截圖 12:34」。
+- **入口**：`RegisterHotKey` 第 3 組 Ctrl+Alt+Shift+S（只在錄音中註冊，`MOD_NOREPEAT`；被佔走時設定頁寫原因，同 §12）、設定 `screenshotHotKey`（併進「全域快捷鍵」那個開關，R181.4）；錄音島展開的「截圖」；錄音畫面的「截圖」和 Ctrl+Shift+S。回饋：提示音、錄音島展開 1.5 秒顯示縮圖和「已截圖 12:34」。
 - **貼上、拖進來**：`Clipboard.GetContent()` 的 `StandardDataFormats.Bitmap` 或 `StorageItems` 裡的圖片檔；「我的筆記」的 `TextBox` 攔 `Paste`：剪貼簿沒有文字、有圖片時加畫面（`e.Handled = true`），有文字照舊。拖進錄音畫面的 `DragOver`／`Drop` 收圖片；拖進主視窗其他地方照舊是參考文件（§11.8）。
 - **讀字**：`WindowsOcr`（§11.8 的語言順序），在背景做，完成後更新 `pages`、搜尋索引。heic 用 `BitmapDecoder` 讀（要裝 HEIF 延伸模組；讀不了時說「這台電腦讀不了 HEIC，請先轉成 JPEG 或 PNG」）。
 - **回看**：逐字稿的 `ScreenRow`（縮圖寬 200、時間、第一行字），點了用預覽的 `ContentDialog`（大圖、← → 換張、Esc 關；同時只能一個對話框，先收起舊的）、跳播；時間軸的小圖示；右鍵、「⋯」（`FillRowMenu` 同一種選單）、鍵盤（Enter 放大、Delete 刪除、Ctrl+C 複製圖片）；「用預設程式打開」走 `ShellExecute`；改時間用共用的彈窗（§11.39）。
@@ -1030,21 +1028,21 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - **Core**：`Shiyin.Transcribe.EchoCanceller`（`src/Shiyin.Core/Transcribe/EchoCanceller.cs`）是 Mac `EchoCanceller` 的同一套算法，常數、門檻、步驟逐項相同（GCC-PHAT 在 8 kHz、分段直線、Kaiser sinc 對齊、分塊頻域 Kalman 濾波、每個頻帶不比原本大聲、預習 30 秒、換段前後 2 秒不學、處理區間外照原本的麥克風）。FFT 是自己寫的 radix-2（`RealFft`：用一半長度的複數 FFT 算實數 FFT，頻譜格式同 numpy 的 rfft／irfft），沒有多帶套件。
   - `IStereoSource`：依序讀 16 kHz 的雙聲道；`Process(open, output, cancel)` 叫 `open` 三次（找時間差、預習、濾波），有回音時用 `WavWriter` 寫 16-bit 雙聲道 WAV；`Process(mic, reference)` 給測試。
-- **Services**：`TranscriptionOptions.EchoCancel`（`AppSettings.EchoCancellation`，`settings.json` 的 `echoCancellation`，預設 true，而且 `channels == "both"`）。`TranscriptionPipeline.Run` 先 `Stage("消除回音")`、在 `MakeTempDirectory()`（工作佇列給 `Paths.MakeTempDirectory`）做 `echo-free.wav`，有回音時後面都讀它；做不出來只寫 log（`echo cancellation failed: <例外類型>`）照原本的錄音轉錄，取消照樣丟 `OperationCanceledException`。log 只寫有沒有回音、視窗數、段數、秒數。
+- **Services**：`TranscriptionOptions.EchoCancel`（`channels == "both"` 就做，沒有設定；以前存的 `echoCancellation` 不讀，R181.1）。`TranscriptionPipeline.Run` 先 `Stage("消除回音")`、在 `MakeTempDirectory()`（工作佇列給 `Paths.MakeTempDirectory`）做 `echo-free.wav`，有回音時後面都讀它；做不出來只寫 log（`echo cancellation failed: <例外類型>`）照原本的錄音轉錄，取消照樣丟 `OperationCanceledException`。log 只寫有沒有回音、視窗數、段數、秒數。
   - `IAudioDecoder.OpenStereo(path)`：不是雙聲道時 null。`WavDecoder`（16 kHz 的 WAV，`EchoCanceller.WavStereo`）；`MediaFoundationDecoder`：WAV 走 `WavDecoder`，其他（壓縮成 m4a 的錄音）Media Foundation 讀浮點、左右聲道各一個 `StreamResampler`。
 - **App**：設定「轉錄」在「轉錄時辨識說話者」後面加開關「轉錄前消除喇叭的回音」和說明（同 Mac）；設定搜尋的關鍵字加上「轉錄前消除喇叭的回音」「回音」。
 - **測試**：標準答案 `pipeline/echo-cancel.json`（`PipelineTests.EchoCancel`：同一段合成訊號，有沒有回音、視窗數相同，找到的視窗差 1 以內，段的位置差 1 秒以內、斜率 0.5 ppm、截距 1 個取樣點以內，處理區間差 1 秒以內，每秒音量差 1.5 dB 以內；扣得很乾淨（−60 dB 以下）的秒數只看兩邊都低於 −45 dB）。
   - 2026-11-27 在 Mac 上用 M§97.5 的模擬資料跑 C# 版：時間差、指標跟 Mac 相同，輸出跟 Mac 差 −84～−88 dB（16 位元量化的程度）；Release 建置 11 分鐘的錄音約 3.5 秒。
 - **DEBUG**：`record-sim <音檔> <倍速> 3`：雙聲道的音檔左邊送麥克風、右邊送電腦聲音（`FileSource` 的 `stereo`，同一個讀檔迴圈），同 Mac。
 - **驗證**：`dotnet test`；虛擬機用 `record-sim` 錄一場雙聲道（M§97.5 的 `zh-echo-laptop`）、讓工作佇列轉錄，看 log 的 `echo cancellation: echo found`、逐字稿；設定頁的開關；關掉開關再轉錄時沒有那一行。
-  - 2026-11-27 虛擬機（DEBUG、快速辨識）：`echo found, 323/328 windows, 2 segments, 13.9s`，錯字率 8.3%；`--set echoCancellation=NO` 再錄一次 10.5%（log 沒有那一行）。設定頁的開關、說明、`settingssearch 回音` 找到「轉錄」頁。
+  - 2026-11-27 虛擬機（DEBUG、快速辨識）：`echo found, 323/328 windows, 2 segments, 13.9s`，錯字率 8.3%；`--set echoCancellation=NO` 再錄一次 10.5%（log 沒有那一行）。設定頁的開關、說明、`settingssearch 回音` 找到「轉錄」頁（開關 12/31 拿掉了，R181.1）。
 
 ### 11.57 轉錄時先放跟這場會議有關的詞（R124，M§98、D208）
 
 - **Core**：`GlossaryOrder.Rank(terms, context)`／`Occurs(term, text)`（`Shiyin.Core/Transcribe/GlossaryOrder.cs`），規則同 Mac §98.1：只轉 ASCII 的大小寫（不用 `ToLowerInvariant`）、`IndexOf(…, StringComparison.Ordinal)` 找、頭尾是 ASCII 英數字時檢查前後一個字元。`WhisperRules.FittingTermCount(glossary, language)` 同 Mac 的 `fittingTermCount`。
 - **Data**：`AppDatabase.GlossaryContext(meetingId)`，取的文字和之前的會議同 Mac §98.2（同一段 SQL）。
 - **Services**：`JobRunner.TranscriptionGlossary(meeting)`：0、1 個詞直接回傳；否則排過，log 只寫數字。`TranscriptionOptions.Current` 用它，猜說話者、校正、整理照舊用 `GlossaryTerms()`。
-- **App**：設定「詞彙表」頁最下面，放不下時兩行（「共 %lld 個詞，轉錄一次只放得下約 %lld 個，會先放跟那場會議有關的詞。」、「沒有相關的詞時的轉錄提示：%@」），放得下時照舊。
+- **App**：詞彙那一頁（原本在設定）最下面，放不下時兩行（「共 %lld 個詞，轉錄一次只放得下約 %lld 個，會先放跟那場會議有關的詞。」、「沒有相關的詞時的轉錄提示：%@」），放得下時照舊。
 - **控制通道**：`glossaryorder <會議 id>`，回傳的內容同 Mac §98.5（控制通道直接回 JSON，不寫檔）。
 - **測試**：標準答案 `util/glossary-order.json`（`UtilTests`）、`db/62`～`64`（`DatabaseTests` 加 `setFolder`、`appendLiveSegment`、`transcriptionGlossary`）。
 - **驗證**：`dotnet test`；虛擬機詞彙表放 60 個詞、兩場同資料夾的會議，控制通道 `glossaryorder` 看順序；設定頁截圖（放不下、放得下）。
@@ -1072,7 +1070,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **Data**：`MigrationSql.V20` 同 Mac §100.1（逐字相同）；`AppDatabase` 的函式同名、規則相同。
 - **Core**：`GlossaryOrder.Rank(terms, context, groups)` 加同一組的那一層（M§100.2）。
 - **Services**：`AppController` 的建立、改名、刪除群組、`SetGroup`、`AddTerms(text, group)`、`ImportGlossary(path, group)`、`ExportGlossary(path, terms)`；`JobRunner.TranscriptionGlossary` 帶群組。排序存 `settings.json` 的 `glossarySort`。
-- **App**：設定「詞彙表」頁：群組那一列（`ItemsRepeater`／換行的 `WrapPanel` 做的膠囊按鈕，右鍵 `MenuFlyout`：重新命名…、刪除群組…）、選到群組時的那一行、排序的 `ComboBox`、每個詞後面的群組、右鍵「加到群組」（`MenuFlyoutSubItem`＋`ToggleMenuFlyoutItem`）、勾選那一列的「加到群組」「從「X」移出」；新增、改名用 `RenameDialog`（加兩種目標），刪除用 `ContentDialog`（同時只開一個）。字同 Mac。
+- **App**：詞彙那一頁（原本在設定，現在在側欄，§11.62）：群組那一列（`ItemsRepeater`／換行的 `WrapPanel` 做的膠囊按鈕，右鍵 `MenuFlyout`：重新命名…、刪除群組…）、選到群組時的那一行、排序的 `ComboBox`、每個詞後面的群組、右鍵「加到群組」（`MenuFlyoutSubItem`＋`ToggleMenuFlyoutItem`）、勾選那一列的「加到群組」「從「X」移出」；新增、改名用 `RenameDialog`（加兩種目標），刪除用 `ContentDialog`（同時只開一個）。字同 Mac。
 - **控制通道**：`glossarygroup`、`glossaryfilter`、`glossarysort`，同 Mac §100.4。
 - **測試**：標準答案 `db/65`～、`util/glossary-order.json`（`DatabaseTests` 加群組的步驟）。
 - **驗證**：`dotnet test`；虛擬機用控制通道建群組、篩選、排序，UI Automation 打開右鍵選單，設定頁截圖。
@@ -1095,7 +1093,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.62 詞彙表放在側欄（R129，M§103、D217）
 
-- **App**：側欄最上面一組加「詞彙」（同「所有會議」「人物」那種列，`Dictionary` 字形 E82D（同設定頁的圖示），無障礙的值「N 個詞」，`SidebarMode.Glossary`，下面的列表照舊是會議），選到時右邊是 `GlossaryPage`（`Views/GlossaryPage.cs`：標題「詞彙表」、說明，最寬 820、靠左，整頁一起捲）：把設定「詞彙表」頁的內容搬成一個類別（`GlossaryEditor`，不是 XAML 的 `UserControl`，D59），兩邊共用的程式只剩這一份；主視窗重畫時資料（詞、群組、組員、建議、公司的詞、排序、篩選、深淺色）沒變就不重建（不然輸入框打到一半的字、焦點會不見）。群組的新增、改名改用照 Sheet 樣子的對話框（`SheetDialog`），刪除群組、刪除勾選用 `Dialogs.Confirm`（開在主視窗上，同時只開一個）；鉛筆、垃圾桶改成灰色圖示、連結一般字色（R128.6）。設定頁只留說明、「共 N 個詞」（沒有時「還沒有詞彙」）、「打開詞彙表」按鈕（`App.ShowGlossary`：主視窗拿到前景、搜尋中先清掉、選到「詞彙」）。帶到詞彙表的地方：使用說明加 Mac 的那一條（Windows 的逐字稿、引導沒有帶到設定頁詞彙表的提示）。Ctrl+F 在這一頁搜尋詞彙（詞少、沒有搜尋框時是新增的輸入框）；Delete 有勾選時刪勾選的（這一頁、側欄的 Delete 都是）。看著詞彙表時列表沒有選到的，點哪一場（包括原本那場）都回到會議；側欄的 Enter、F2、Ctrl+Delete 不動看不到的那場。
+- **App**：側欄最上面一組加「詞彙」（同「所有會議」「人物」那種列，`Dictionary` 字形 E82D（同設定頁的圖示），無障礙的值「N 個詞」，`SidebarMode.Glossary`，下面的列表照舊是會議），選到時右邊是 `GlossaryPage`（`Views/GlossaryPage.cs`：標題「詞彙表」、說明，最寬 820、靠左，整頁一起捲）：把設定「詞彙表」頁的內容搬成一個類別（`GlossaryEditor`，不是 XAML 的 `UserControl`，D59），兩邊共用的程式只剩這一份；主視窗重畫時資料（詞、群組、組員、建議、公司的詞、排序、篩選、深淺色）沒變就不重建（不然輸入框打到一半的字、焦點會不見）。群組的新增、改名改用照 Sheet 樣子的對話框（`SheetDialog`），刪除群組、刪除勾選用 `Dialogs.Confirm`（開在主視窗上，同時只開一個）；鉛筆、垃圾桶改成灰色圖示、連結一般字色（R128.6）。設定沒有詞彙表這一頁（R181.11）；`App.ShowGlossary`（主視窗拿到前景、搜尋中先清掉、選到「詞彙」）。帶到詞彙表的地方：使用說明加 Mac 的那一條（Windows 的逐字稿、引導沒有帶到設定頁詞彙表的提示）。Ctrl+F 在這一頁搜尋詞彙（詞少、沒有搜尋框時是新增的輸入框）；Delete 有勾選時刪勾選的（這一頁、側欄的 Delete 都是）。看著詞彙表時列表沒有選到的，點哪一場（包括原本那場）都回到會議；側欄的 Enter、F2、Ctrl+Delete 不動看不到的那場。
 - **控制通道**：`sidebar glossary`、`openglossary`；`state` 的 `sidebarMode`（`glossary`）；`glossaryfilter`、`glossarysort`、`glossarygroup` 改成重畫主視窗的這一頁。
 - **驗證**：虛擬機截主視窗的詞彙頁（淺色、深色、英文）、設定頁只剩入口；§11.59 的群組、勾選、匯入匯出在新的頁面用 UI Automation 再按一次。
 
@@ -1171,7 +1169,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 12.3 全域快捷鍵（R11.3、R19.5）
 
-`RegisterHotKey`：Ctrl+Alt+Shift+R 開始或停止錄音、Ctrl+Alt+Shift+B 標記重點（只在錄音中註冊）；`MOD_NOREPEAT`。不用 Win 鍵（Win+Alt+R 是 Xbox Game Bar 的錄影，Win 的組合多半被系統佔用）。被別的 app 佔走時回 `ERROR_HOTKEY_ALREADY_REGISTERED`，設定頁顯示原因（等於 Mac 的獨佔註冊）。
+`RegisterHotKey`：Ctrl+Alt+Shift+R 開始或停止錄音、Ctrl+Alt+Shift+B 標記重點（只在錄音中註冊）；`MOD_NOREPEAT`。不用 Win 鍵（Win+Alt+R 是 Xbox Game Bar 的錄影，Win 的組合多半被系統佔用）。被別的 app 佔走時回 `ERROR_HOTKEY_ALREADY_REGISTERED`，設定頁列出是哪幾組（等於 Mac 的獨佔註冊）：`GlobalHotKeys.Conflicts` 試著註冊，沒在錄音也知道；試成功的，現在該註冊著的留著、其他馬上放掉（同 Mac，M§150.3）。哪幾組註冊著看 `state` 的 `hotKeys`。
 
 ### 12.4 偵測會議（R19.4，D55）
 
@@ -1224,7 +1222,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - HTTP：企業伺服器的請求用自己的 HttpClient（`EnterpriseServer.NoRedirectClient()`，`AppHost.EnterpriseHttp`），`AllowAutoRedirect = false`，收到 3xx 當成錯誤（M§36.2、D126）；整理（`EnterpriseApi`）用同一個（`IEnterpriseAccess.Http`）。`AppHost.Http`（下載模型、更新）照舊跟著轉址。伺服器的回應型別不對（例如 `apiVersion` 是字串）不能讓 `GetValue` 丟出 `InvalidOperationException`：`FetchInfo`、換 token 當成「不是拾音的企業伺服器」，錯誤的 `kind`、`message` 不是字串就當成沒有。
 - 登入：設定頁按「登入」→ `BeginSignIn` 檢查網址 → `Launcher.LaunchUriAsync` 用預設瀏覽器打開 `/login`，`redirect_uri` 是 `shiyin://auth`。回來的網址走已經登錄的 `shiyin:` 網址（§12.2）：第二個拾音把網址轉給開著的那個（§12.1），`App.OpenLinks` 看到 `shiyin://auth` 就交給 `AppHost.CompleteEnterpriseSignIn`（不是通知的網址）。`state` 只放記憶體、10 分鐘有效，對不上就忽略。登入完套用預設（轉錄、整理都用企業伺服器，R49.3）、打開設定的「進階」、顯示「已登入企業伺服器」。
 - token：認證管理員 `com.weiwei.shiyin.apikey/enterpriseServer`（同 §12.5，DEBUG 沒加 debugRealKeychain 時只放記憶體），網址、帳號存 `settings.json` 的 `enterpriseServerURL`、`enterpriseServerAccount`。啟動參數 `--set` 覆蓋的值登出時只清記憶體（`AppSettings` 本來就這樣）。
-- 說話者辨識也交給伺服器（D122）：建工作時 `diarize` 照設定；結果的 `speakers`、`voices`（伺服器跟 Windows 同一個 ERes2Net 模型）、`diarizationQuality` 直接存進資料庫、比對聲紋，跟本機轉錄一樣。這台電腦不用說話者辨識的模型。
+- 說話者辨識也交給伺服器（D122）：建工作時 `diarize` 都是 true（R181.1）；結果的 `speakers`、`voices`（伺服器跟 Windows 同一個 ERes2Net 模型）、`diarizationQuality` 直接存進資料庫、比對聲紋，跟本機轉錄一樣。這台電腦不用說話者辨識的模型。
 - 伺服器上的工作的生命週期（同 M§36.3，2026-12-01）：
   - 逐字稿存好才刪：`ServerTranscriber.Transcribe` 拿到結果時不刪、不清 payload 的 `remoteId`（`Result.RemoteId`），`JobRunner.Transcribe` 在 `SaveTranscript` 成功後才清 payload、`ServerTranscriber.Remove`（不等它）。存之前 app 結束的話，重開後直接再拿結果，不用重傳重轉。拿到結果後工作被取消（`IsStillRunning` 是 false）不存逐字稿、伺服器上那份也刪。
   - 重建有上限：伺服器上的工作不見了（狀態是取消、過期、不認得的字，或回 `not_found`）會重新建一個、從頭上傳，連續超過 `MaxRecreations`（2）次算失敗（「企業伺服器一直沒有留住這場的轉錄工作」；只去拿的改在這台電腦轉）；狀態走到 `queued`、`running` 就歸零。
@@ -1416,11 +1414,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.70 麥克風暫停的全域快捷鍵、逐字稿標示（R116.6、R116.7，M§90.1、§90.2）
 
-- 快捷鍵（M§90.1）：`GlobalHotKeys` 多 `MicId`（3）、Ctrl+Alt+Shift+M（`VkM`）、`MicPressed`、`SetMicEnabled`、`MicRegistered`；同 Ctrl+Alt+Shift+B 在 `Recorder.Started` 註冊（設定 `micHotKey`，預設開，設定頁「錄音」的「提醒與快捷鍵」標記重點那一行下面）、`Finished` 取消。`AppHost` 收到時：錄音中而且 `CanPauseMic` → `SetMicPaused(!MicPaused)`；只有一個音源不做事。不出聲（M D243：電腦聲音錄的是整個輸出裝置，提示音會直接錄進去；原本的 `MessageBeep` 拿掉了）。視窗裡原本的 Ctrl+Shift+M 照舊。
+- 快捷鍵（M§90.1）：`HotKey.Mic`（3）、Ctrl+Alt+Shift+M；同 Ctrl+Alt+Shift+B 在錄音開始時註冊（設定 `micHotKey`，預設開，設定頁跟其他快捷鍵同一個開關，R181.4）、停止時取消（`AppHost.ApplyHotKeys` → `GlobalHotKeys.Apply`）。`AppHost` 收到 `Pressed` 時：錄音中而且 `CanPauseMic` → `SetMicPaused(!MicPaused)`；只有一個音源不做事。不出聲（M D243：電腦聲音錄的是整個輸出裝置，提示音會直接錄進去；原本的 `MessageBeep` 拿掉了）。視窗裡原本的 Ctrl+Shift+M 照舊。
 - 系統匣：錄音中、`MicPaused` 時圖示換成 `Assets/MicPaused.ico`（青瓷綠圓角方塊上白色斜線的麥克風，跟 app 圖示同一個樣子，淺色、深色工作列都看得到；`scripts/windows/make-mic-paused-icon.py` 產生，16～256 八個尺寸），繼續或停止時換回 `Shiyin.ico`；只在狀態變了時 `SetIcon`。提示文字多「拾音：錄音中 00:12，麥克風已暫停」（收音提醒、沒人說話的優先）。
 - 資料（M§90.2）：`MicPause(Start, End?)`（`Shiyin.Model`）；migration v24 的 SQL 跟 Mac 的 `micPausesSQL` 一字不差（`MigrationSql.V24`）；`SetMicPauses`（整場換掉，沒有 End 的存成 Start）、`MicPauses`（照 start 排）。`Recorder.MicPauses`：`SetMicPaused` 時加一筆或補上最後一筆的 End（`Elapsed`），開始錄音清空，停止時還開著的那筆到錄音長度、放進 `Result.MicPauses`；`RecordingFinished` 存進資料庫（存不進去不影響錄音）。`ApplyEdit`（這場和合併進來的）、`SplitMeeting` 刪掉那場的標示。`MeetingDetail.MicPauses` 載入時讀。
 - 畫面：`MicPausePlacement.Place`（Core，同 Mac）；`MicPauseRow.Make`：時間欄寫開始時間（灰、靠右），接 `MicOffGlyph`（`\uF781`）和灰字「到 00:17 麥克風暫停中，只錄電腦聲音」／還沒繼續「麥克風暫停中，只錄電腦聲音」。逐字稿分頁的清單項目是段落（虛擬化的 ListView），暫停那一列跟它後面那一段放在同一個項目裡（最後的放在最後一段的項目），時間欄寬 58、間距 14、左右內距 10 跟段落對齊；只放在原文（精簡不放）。錄音畫面的即時逐字稿每次更新把暫停那幾列拿掉、照時間插回句子之間（時段沒變就用同一個元件），寬 52、間距 12。
-- DEBUG：`hotkey mic`（等於在別的 app 按 Ctrl+Alt+Shift+M，經過同一個處理）；`state` 的 `recorder` 多 `micPauses`、`micHotKey`（註冊了沒）、`trayMicPaused`（系統匣是不是斜線麥克風）。
+- DEBUG：`hotkey mic`（等於在別的 app 按 Ctrl+Alt+Shift+M，經過同一個處理）；`state` 的 `recorder` 多 `micPauses`、`trayMicPaused`（系統匣是不是斜線麥克風）。
 
 ### 11.71 拾音雲端還沒開放時照樣讓使用者選帳號（R136.8，M§109.3）
 
@@ -1950,3 +1948,20 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - 結束時存：`Program.FlushDrafts`（主視窗、自訂範本、提問）。結束拾音、更新重開會叫；登出、關機、Windows Update 重開不走那條路，系統只送 `WM_ENDSESSION`（`wParam` 不是 0 才是真的要結束），用 WinUIEx 的 `WindowManager.WindowMessageReceived` 接在主視窗上（藏在系統匣時也收得到），同一下把設定也寫好。
 - DEBUG：`noteitem draft|save`、`personitem edit|draft|save|cancel|delete <第幾條> [文字]`；`state` 的 `noteItemEdit`、`noteItemDraft`、`lostNoteDraft`、`askDraft`、`askAllDraft`。
 - 驗證（虛擬機）：改到一半換分頁、換會議、收到系統匣、換深淺色、換文字大小、結束再打開；登出用 `SendMessageTimeout` 對拾音的每個視窗送 `WM_QUERYENDSESSION`、`WM_ENDSESSION`（`wParam` 1）再直接結束程序，對照組不送就沒有存到。注音組字中的 Enter、Esc 會先被輸入法收走，拾音收不到（`PreviewKeyDown` 也不會來），不用另外處理；測的時候按鍵要在同一次送完，中間換過前景的話字會先確認，那一下 Enter 就真的送出了。
+
+### 11.101 設定做減法（R181，M§150、D303）
+
+哪些一直開著、哪些合在一起、哪些平常不出現同 Mac（M§150）。Windows 的做法和不同的地方：
+
+- **沒有的**：說話者辨識的模型（沒有 Nemotron-3）、系統的即時動態、在 Dock 顯示、翻譯、環境檢查、更新網址、截圖和字幕的快捷鍵。「麥克風權限設定」留著：Mac 沒收到聲音時錄音畫面會帶去系統設定，Windows 沒有別的地方能開。開關和選單從 29 個變 21 個。
+- **一直開著的**：`TranscriptionOptions` 固定 `Diarize`、錄兩邊時 `EchoCancel`；以前存在 `settings.json` 的 `diarize`、`echoCancellation`、`autoDetectLanguage` 不讀也不刪。
+- **合在一起的開關**：`Shiyin.Services/MergedSwitch.cs`（測試的例子同 Mac）、`SettingsWindow.Merged`。就地改、不重畫整頁：開關的動畫、焦點都留著；按「全部打開」之後那一行收起來，焦點給上面的開關。關掉「偵測到線上會議時提醒錄音」時，「自動停止錄音」那一塊就地換成另一種說明。
+- **這台電腦留多久的錄音**：`localAudioDays`（0 是全部留著、7、30、90），選單一個（M§150、R181.6）。
+- **排法**（R181.9）：`Ui.Setting(控制項, 小字)` 左邊標題和一行小字、右邊開關或選單，同 Windows 11 的設定和 Mac 的設定頁。原本是標題、開關、小字三行直排，小字離下一個標題太近，分不出是誰的說明，一頁也長得多。
+  - `SettingRow`：剩給字的不到 200 點（而且字放不下）時，控制項換到下面靠左（視窗 720 寬時的選單）。
+  - 「開啟／關閉」在開關左邊、開關貼齊右邊，切換時不會左右移；不能改的時候標題一起變淡。
+  - 匿名使用統計的視窗也是同一種（標題、說明在左邊，開關在右邊）。
+  - 標題從控制項的 `Header` 拿出來，名字改放 `AutomationProperties.Name`：朗讀、UI Automation、重畫時找回焦點（`Reuse.KeyOf`）都認它。
+- **搜尋**：一項都對不上時，導覽裡一行「找不到「…」」（`NavigationViewItemHeader`，放在 `MenuItems` 最後）。
+- **「把會議存到雲端」按了取消**：開關留在開啟，看起來像打開了，其實沒有。取消時沒有東西變，`RefreshCounts` 不通知畫面，那一頁沒有重畫（虛擬機重現，加了「沒變就不通知」之後一直都有；Mac 沒有這個問題）。取消時自己重畫那一頁。
+- 驗證（2026-12-31，虛擬機，UI Automation、真的滑鼠和按鍵）：每個開關關了再開、選單換過再換回，跟 `settings.json` 對；以前只關掉一部分的（標記重點、會議結束、檢查可能聽錯的字）照舊、寫得出來、「全部打開」；選了鏡像、同意過從網址匯入的看得到，改回官方、撤回同意之後收起來；錄音中三組快捷鍵、關掉馬上放、只關標記重點的只有兩組、停止後剩一組；↑↓ 換選單、空白鍵按開關、按「全部打開」之後焦點停在原來的地方；快捷鍵被別的程式佔走時寫出來、放掉之後再打開這一頁就拿回來；有認識的人時的重錄、刪除、全部刪除；匿名使用統計的視窗；接假的雲端看帳號頁。淺色、深色、對比主題、中文、英文、900 和 720 寬、720×500 都截圖看過。

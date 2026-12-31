@@ -577,23 +577,6 @@
         }
       }
     },
-    "%@・最近：%@ %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Last seen: %@ %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@・最近：%@ %@"
-          }
-        }
-      }
-    },
     "%@中": {
       "extractionState": "manual",
       "localizations": {
@@ -675,40 +658,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@失败（错误代码 %d）。请确认已允许拾音“录制系统音频”"
-          }
-        }
-      }
-    },
-    "%@會議一律用 Qwen3-ASR。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ meetings always use Qwen3-ASR."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@会议一律用 Qwen3-ASR。"
-          }
-        }
-      }
-    },
-    "%@會議改用 Whisper large-v3-turbo（574 MB）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ meetings use Whisper large-v3-turbo (574 MB) instead."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@会议改用 Whisper large-v3-turbo（574 MB）。"
           }
         }
       }
@@ -1269,35 +1218,6 @@
         }
       }
     },
-    "%lld 份聲音特徵": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld voice sample"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld voice samples"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 份声音特征"
-          }
-        }
-      }
-    },
     "%lld 個詞": {
       "extractionState": "manual",
       "localizations": {
@@ -1803,19 +1723,19 @@
         }
       }
     },
-    "- 轉錄：%@；說話者辨識：%@；聲紋：%@": {
+    "- 轉錄：%@；聲紋：%@": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "- Transcription: %1$@; speaker recognition: %2$@; remembered voices: %3$@"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "- 转写：%@；说话人识别：%@；声纹：%@"
+            "value": "- 转写：%@；声纹：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "- Transcription: %1$@; remembered voices: %2$@"
           }
         }
       }
@@ -1952,6 +1872,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "In 30 Minutes"
+          }
+        }
+      }
+    },
+    "30 分鐘沒人說話時停止，停止前會先提醒。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 分钟没人说话时停止，停止前会先提醒。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops after 30 minutes with nobody talking. Shiyin reminds you before it stops."
           }
         }
       }
@@ -2359,7 +2296,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Breeze ASR 25 (MediaTek, recommended)"
+            "value": "Breeze ASR 25 (recommended)"
           }
         },
         "zh-Hans": {
@@ -2696,40 +2633,6 @@
         }
       }
     },
-    "NVIDIA 的模型，最多分 8 人。英文會議的測試（AMI）中，沒被插話的句子標對 77% → 90%；中文會議會分出比較多人，還在觀察。超過 8 人的會議、模型還沒下載好時用標準的。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NVIDIA 的模型，最多分 8 人。英文会议的测试（AMI）中，没被插话的句子标对 77% → 90%；中文会议会分出比较多人，还在观察。超过 8 人的会议、模型还没下载好时用标准的。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A model from NVIDIA that tells up to 8 people apart. In English meeting tests (AMI), sentences without crosstalk were labeled correctly 90% of the time instead of 77%; in Chinese meetings it finds more people, which is still being evaluated. Meetings with more than 8 people, or before the model has downloaded, use Standard."
-          }
-        }
-      }
-    },
-    "Nemotron-3（實驗性，英文會議比較準）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nemotron-3（实验性，英文会议比较准）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nemotron-3 (experimental, more accurate for English meetings)"
-          }
-        }
-      }
-    },
     "OpenAI API": {
       "extractionState": "manual"
     },
@@ -2898,7 +2801,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qwen3-ASR 1.7B (Alibaba, recommended)"
+            "value": "Qwen3-ASR 1.7B (recommended)"
           }
         }
       }
@@ -3005,19 +2908,19 @@
         }
       }
     },
-    "Zoom、Teams、Webex、Google Meet（瀏覽器）等開始用麥克風、拾音沒在錄音時提醒你，不會自動開始錄音。會議 app 停止用麥克風時倒數 60 秒，沒按「繼續錄」就停止並轉錄；關掉「自動停止」時只問要不要停止。": {
+    "Zoom、Teams、Webex、Google Meet 這些開始用麥克風時問你要不要錄，不會自動開始。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zoom、Teams、Webex、Google Meet（浏览器）等开始用麦克风、拾音没在录音时提醒你，不会自动开始录音。会议 app 停止用麦克风时倒数 60 秒，没按“继续录”就停止并转写；关掉“自动停止”时只问要不要停止。"
+            "value": "Zoom、Teams、Webex、Google Meet 这些开始用麦克风时问你要不要录，不会自动开始。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When Zoom, Teams, Webex, Google Meet (in a browser) or another meeting app starts using the microphone and Shiyin isn't recording, Shiyin asks whether to record; it never starts recording on its own. When the meeting app stops using the microphone, a 60-second countdown starts and the recording stops and is transcribed unless you click Keep Recording. With automatic stop turned off, Shiyin only asks whether to stop."
+            "value": "When Zoom, Teams, Webex, Google Meet or a similar app starts using the microphone, Shiyin asks whether to record. It never starts on its own."
           }
         }
       }
@@ -3289,19 +3192,19 @@
         }
       }
     },
-    "macOS 27.3 以上，錄音中的時間和按鈕改在系統的即時動態（有動態島的 Mac 在動態島，其他 Mac 在選單列）：點開就能暫停、標記重點、打開拾音、停止並轉錄，錄音島只在提醒、偵測會議時出現。想照舊用錄音島，到「設定 → 錄音」關掉「用系統的即時動態顯示錄音」。": {
+    "macOS 27.3 以上，錄音中的時間和按鈕改在系統的即時動態（有動態島的 Mac 在動態島，其他 Mac 在選單列）：點開就能暫停、標記重點、打開拾音、停止並轉錄，錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的即時動態；打開「設定 → 一般」的「分享畫面時藏起拾音的視窗」就改用錄音島，對方看不到。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS 27.3 及以上，录音中的时间和按钮改在系统的实时活动（有灵动岛的 Mac 在灵动岛，其他 Mac 在菜单栏）：点开就能暂停、标记重点、打开拾音、停止并转写，录音岛只在提醒、检测会议时出现。想照旧用录音岛，到“设置 → 录音”关掉“用系统的实时活动显示录音”。"
+            "value": "macOS 27.3 以上，录音中的时间和按钮改在系统的实时动态（有动态岛的 Mac 在动态岛，其他 Mac 在菜单栏）：点开就能暂停、标记重点、打开拾音、停止并转写，录音岛只在提醒、检测会议时出现。分享整个屏幕时对方看得到系统的实时动态；打开“设置 → 一般”的“分享画面时藏起拾音的窗口”就改用录音岛，对方看不到。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On macOS 27.3 or later, the recording time and buttons move to a system Live Activity (in the Dynamic Island on Macs that have one, otherwise in the menu bar). Click it to Pause, Bookmark, Open Shiyin or Stop & Transcribe; the recording island only appears for alerts and meeting detection. To keep using the recording island, go to Settings → Recording and turn off “Show recording in a system Live Activity”."
+            "value": "On macOS 27.3 or later, the recording time and buttons move to a system Live Activity (in the Dynamic Island on Macs that have one, otherwise in the menu bar). Click it to Pause, Bookmark, Open Shiyin or Stop & Transcribe; the recording island only appears for alerts and meeting detection. When you share your entire screen, others can see the Live Activity. Turn on “Hide Shiyin's windows when sharing the screen” in Settings → General to use the recording island instead, which others can't see."
           }
         }
       }
@@ -3390,9 +3293,6 @@
           }
         }
       }
-    },
-    "yt-dlp": {
-      "extractionState": "manual"
     },
     "yyyy-MM-dd": {
       "extractionState": "manual"
@@ -3913,6 +3813,23 @@
         }
       }
     },
+    "「一般」：檢查更新（有新版時拾音會詢問，同意後自動下載、驗證並重新打開；也可以從「拾音」選單選「檢查更新…」）、環境檢查；錄音和模型佔用的空間在「模型與空間」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“一般”：检查更新（有新版时拾音会询问，同意后自动下载、验证并重新打开；也可以从“拾音”菜单选“检查更新…”）、环境检查；录音和模型占用的空间在“模型与空间”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General: check for updates (when a new version is available Shiyin asks, then downloads, verifies and relaunches; also available from the Shiyin menu → Check for Updates…), and the environment check; the space used by recordings and models is under Models & Storage."
+          }
+        }
+      }
+    },
     "「帳號」：登入的公司伺服器、你的帳號，可以選要不要用它整理，或登出。公司的伺服器沒有提供轉錄，錄音在這台 Mac 上轉錄。整理工具選「公司」就用公司的模型。": {
       "extractionState": "manual",
       "localizations": {
@@ -3981,53 +3898,36 @@
         }
       }
     },
-    "「檢查與更新」：檢查更新（有新版時拾音會詢問，同意後自動下載、驗證並重新打開；也可以從「拾音」選單選「檢查更新…」）、環境檢查；錄音和模型佔用的空間在「模型與空間」。": {
+    "「轉錄」：正式轉錄的引擎、即時逐字稿、會議語言、說話者的聲音。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）；模型在「模型與空間」下載。拾音認識的人在側欄的「人物」改名、移除。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status & Updates: check for updates (when a new version is available Shiyin asks, then downloads, verifies and relaunches; also available from the Shiyin menu → Check for Updates…), and the environment check; the space used by recordings and models is under Models & Storage."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“检查与更新”：检查更新（有新版时拾音会询问，同意后自动下载、验证并重新打开；也可以从“拾音”菜单选“检查更新…”）、环境检查；录音和模型占用的空间在“模型与空间”。"
+            "value": "“转写”：正式转写的引擎、实时文字稿、会议语言、说话人的声音。“正式转写”可以选 Breeze ASR 25（建议，联发科的台湾模型，会参考词汇表）、Qwen3-ASR（阿里巴巴开源，多人会议漏字少，全程本地）或 macOS 内建（不用下载模型、速度快，但英文专有名词比较容易错）；模型在“模型与空间”下载。拾音认识的人在侧边栏的“人物”改名、移除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: the final-transcription engine, live transcript, meeting language and speakers' voices. Final transcription can use Breeze ASR 25 (recommended; MediaTek's Taiwanese model, uses your glossary), Qwen3-ASR (open-sourced by Alibaba; drops fewer words in multi-speaker meetings, runs entirely on this Mac), or the macOS built-in recognizer (no model download and fast, but English terms are more often wrong). Download models under Models & Storage. Rename or remove the people Shiyin knows under People in the sidebar."
           }
         }
       }
     },
-    "「說話者」：拾音認識的人和他們的聲紋，可以改名、刪除，或關掉記住聲音的功能。": {
+    "「錄音」：錄音來源和麥克風、線上會議的提醒、自動停止錄音、全域快捷鍵。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“说话人”：拾音认识的人和他们的声纹，可以改名、删除，或关掉记住声音的功能。"
+            "value": "“录音”：录音来源和麦克风、线上会议的提醒、自动停止录音、全局快捷键。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speakers: the people Shiyin recognizes and their voiceprints, which you can rename or delete, or turn off remembering voices."
-          }
-        }
-      }
-    },
-    "「錄音」「轉錄」：錄音來源和麥克風、線上會議的提醒和快捷鍵；會議語言、正式轉錄的引擎、要不要即時逐字稿和說話者辨識（轉錄模型在「模型與空間」下載）。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）。「說話者辨識的模型」可以選 Nemotron-3（實驗性，英文會議分得比較準，最多分 8 人）。錄「麥克風＋電腦聲音」時，「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“录音”“转写”：录音来源和麦克风、线上会议的提醒和快捷键；会议语言、正式转写的引擎、要不要实时文字稿和说话人识别（转写模型在“模型与空间”下载）。“正式转写”可以选 Breeze ASR 25（建议，联发科的台湾模型，会参考词汇表）、Qwen3-ASR（阿里巴巴开源，多人会议漏字少，全程本地）或 macOS 内建（不用下载模型、速度快，但英文专有名词比较容易错）。“说话人识别的模型”可以选 Nemotron-3（实验性，英文会议分得比较准，最多分 8 人）。录“麦克风＋电脑声音”时，“转写前消除扬声器的回音”会先扣掉麦克风录到的对方声音。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recording and Transcription: audio source and microphone, online-meeting alerts and shortcuts; meeting language, the final-transcription engine, live transcript and speaker identification (download transcription models under Models & Storage). Final transcription can use Breeze ASR 25 (recommended; MediaTek's Taiwanese model, uses your glossary), Qwen3-ASR (open-sourced by Alibaba; drops fewer words in multi-speaker meetings, runs entirely on this Mac), or the macOS built-in recognizer (no model download and fast, but English terms are more often wrong). Speaker recognition model can be set to Nemotron-3 (experimental; tells speakers apart more accurately in English meetings, up to 8 people). When recording “Microphone + computer audio”, “Remove speaker echo before transcribing” removes the other side's voice that the microphone picked up."
+            "value": "Recording: audio source and microphone, online-meeting alerts, automatic stop and global shortcuts."
           }
         }
       }
@@ -4237,6 +4137,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "一開始先暫停麥克風": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一开始先暂停麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with the microphone paused"
           }
         }
       }
@@ -4475,23 +4392,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't download yt-dlp: the official checksum couldn't be read"
-          }
-        }
-      }
-    },
-    "下載不完整，請再試一次": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载不完整，请再试一次"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The download didn't finish. Try again."
           }
         }
       }
@@ -5006,19 +4906,19 @@
         }
       }
     },
-    "不用下載模型，速度快很多；但不參考詞彙表，英文專有名詞、人名比較容易錯。": {
+    "不用下載模型，速度快很多；不參考詞彙表，專有名詞和人名比較容易錯。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No model download and much faster, but it doesn't use the glossary, so proper nouns and names are more often wrong."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不用下载模型，速度快很多；但不参考词汇表，英文专有名词、人名比较容易错。"
+            "value": "不用下载模型，速度快很多；不参考词汇表，专有名词和人名比较容易错。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No model download and much faster. Doesn't use the glossary, so proper nouns and names are more often wrong."
           }
         }
       }
@@ -5189,6 +5089,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "中文、英文会议用，1.66 GB。"
+          }
+        }
+      }
+    },
+    "中文、英文會議用，中英夾雜、專有名詞比較準。在這台 Mac 上跑，不連網，約 1.7 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文会议用，中英夹杂、专有名词比较准。在这台 Mac 上跑，不连网，约 1.7 GB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings; better with mixed Chinese-English and proper nouns. Runs on this Mac with no network access. About 1.7 GB."
+          }
+        }
+      }
+    },
+    "中文、英文會議用，多人會議比較不會漏字。在這台 Mac 上跑，不連網，約 2.5 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文会议用，多人会议比较不会漏字。在这台 Mac 上跑，不连网，约 2.5 GB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings; drops fewer words when several people talk. Runs on this Mac with no network access. About 2.5 GB."
+          }
+        }
+      }
+    },
+    "中文、英文會議用，大陸口音、多人會議比較不會漏字。在這台 Mac 上跑，不連網，約 2.5 GB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文会议用，大陆口音、多人会议比较不会漏字。在这台 Mac 上跑，不连网，约 2.5 GB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Chinese and English meetings; drops fewer words with mainland Mandarin accents and when several people talk. Runs on this Mac with no network access. About 2.5 GB."
           }
         }
       }
@@ -5465,23 +5416,6 @@
         }
       }
     },
-    "也可以在側欄的「人物」管理": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "也可以在侧边栏的“人物”管理"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can also manage them under People in the sidebar."
-          }
-        }
-      }
-    },
     "也可以把錄音檔拖進來，或從網址匯入（⇧⌘O）。": {
       "extractionState": "manual",
       "localizations": {
@@ -5614,6 +5548,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "以下是整理时不确定的地方。直接回答就好；看不懂或不重要的可以跳过。"
+          }
+        }
+      }
+    },
+    "以前關掉的：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前关掉的：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still off: %@"
           }
         }
       }
@@ -6497,23 +6448,6 @@
         }
       }
     },
-    "依詞彙表和上下文找出可能聽錯的字，標在逐字稿裡，你決定要不要改。不會自動改掉原文。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finds words that were probably misheard, using the glossary and context, and marks them in the transcript for you to decide. The original text is never changed automatically."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "依词汇表和上下文找出可能听错的字，标在文字稿里，你决定要不要改。不会自动改掉原文。"
-          }
-        }
-      }
-    },
     "依詞處理（%lld 組）": {
       "extractionState": "manual",
       "localizations": {
@@ -7138,19 +7072,19 @@
         }
       }
     },
-    "先到「設定 → 說話者」打開「記住說話者的聲音」": {
+    "先到「設定 → 轉錄」打開「記住說話者的聲音」": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先到“设置 → 说话人”打开“记住说话人的声音”"
+            "value": "先到“设置 → 转写”打开“记住说话人的声音”"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn on \"Remember speakers' voices\" in Settings → Speakers first"
+            "value": "Turn on “Remember speakers' voices” in Settings → Transcription first"
           }
         }
       }
@@ -7468,19 +7402,19 @@
         }
       }
     },
-    "全域快捷鍵 %@：在其他 app 裡也能開始或停止錄音": {
+    "全域快捷鍵": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global shortcut %@: start or stop recording from any app"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全局快捷键 %@：在其他 app 里也能开始或停止录音"
+            "value": "全局快捷键"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global shortcuts"
           }
         }
       }
@@ -7638,6 +7572,23 @@
         }
       }
     },
+    "全部打開": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部打开"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn All On"
+          }
+        }
+      }
+    },
     "全部接受": {
       "extractionState": "manual",
       "localizations": {
@@ -7668,6 +7619,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear All"
+          }
+        }
+      }
+    },
+    "全部留著": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部留着"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep All"
           }
         }
       }
@@ -8058,35 +8026,6 @@
         }
       }
     },
-    "共 %lld 個詞": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "共 %lld 个词"
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld term"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld terms"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "共 %lld 個詞，轉錄一次只放得下約 %lld 個，會先放跟那場會議有關的詞。": {
       "extractionState": "manual",
       "localizations": {
@@ -8299,6 +8238,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他"
+          }
+        }
+      }
+    },
+    "其他 %lld 項正常": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他 %lld 项正常"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other item is OK"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other items are OK"
+                }
+              }
+            }
           }
         }
       }
@@ -9803,19 +9771,36 @@
         }
       }
     },
-    "到「設定 → 說話者 → 我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。": {
+    "到「系統設定 → 隱私權與安全性 → 麥克風」打開拾音": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Record your own voice in Settings → Speakers → My voice (read the passage on screen for about 20 seconds), and Shiyin recognizes you from your first meeting: a speaker who sounds like you gets your name, or Shiyin asks you in the questions to confirm when it isn't sure. The recording is used only to work out your voice profile and is deleted right after."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "到“设置 → 说话人 → 我的声音”录一段自己的声音（照着画面上的文字念约 20 秒），第一场会议就认得你：声音像你的说话人会直接带入你的名字，没把握时在待确认问你。录音只用来算声音特征，算完就删掉。"
+            "value": "到“系统设置 → 隐私与安全性 → 麦克风”打开拾音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Shiyin in System Settings → Privacy & Security → Microphone"
+          }
+        }
+      }
+    },
+    "到「設定 → 轉錄」的「我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到“设置 → 转写”的“我的声音”录一段自己的声音（照着画面上的文字念约 20 秒），第一场会议就认得你：声音像你的说话人会直接带入你的名字，没把握时在待确认问你。录音只用来算声音特征，算完就删掉。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record your own voice under My voice in Settings → Transcription (read the passage on screen for about 20 seconds), and Shiyin recognizes you from your first meeting: a speaker who sounds like you gets your name, or Shiyin asks you in the questions to confirm when it isn't sure. The recording is used only to work out your voice profile and is deleted right after."
           }
         }
       }
@@ -11374,19 +11359,19 @@
         }
       }
     },
-    "只影響中文會議的逐字稿、會議紀錄和匯出，介面文字不變。已經做好的會議不會變，重新轉錄或重新整理後才會換。": {
+    "只影響中文會議的逐字稿、會議紀錄和匯出，已經做好的會議不會變。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applies to transcripts, meeting notes and exports of Chinese meetings; the interface doesn’t change. Existing meetings stay as they are until you transcribe or summarize them again."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只影响中文会议的文字稿、会议记录和导出，界面文字不变。已经做好的会议不会变，重新转写或重新整理后才会换。"
+            "value": "只影响中文会议的文字稿、会议记录和导出，已经做好的会议不会变。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to transcripts, meeting notes and exports of Chinese meetings. Existing meetings don't change."
           }
         }
       }
@@ -11421,23 +11406,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use This Computer Only"
-          }
-        }
-      }
-    },
-    "只留最近": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只留最近"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep Recent"
           }
         }
       }
@@ -12678,6 +12646,23 @@
         }
       }
     },
+    "在側欄的「人物」改名、移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边栏的“人物”改名、移除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename or remove them under People in the sidebar."
+          }
+        }
+      }
+    },
     "在側欄的「與我分享」匯入": {
       "extractionState": "manual",
       "localizations": {
@@ -12708,6 +12693,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select a Folder in the Sidebar"
+          }
+        }
+      }
+    },
+    "在其他 app 裡也能用：%@ 開始或停止、%@ 標記重點、%@ 截圖、%@ 暫停麥克風、%@ 字幕。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在其他 app 里也能用：%@ 开始或停止、%@ 标记重点、%@ 截图、%@ 暂停麦克风、%@ 字幕。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work in any app: %1$@ start or stop, %2$@ bookmark, %3$@ screenshot, %4$@ pause the microphone, %5$@ subtitles."
           }
         }
       }
@@ -13098,23 +13100,6 @@
         }
       }
     },
-    "外語會議翻譯成%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "外语会议翻译成%@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate foreign-language meetings into %@"
-          }
-        }
-      }
-    },
     "多找到 %lld 個不確定的地方": {
       "extractionState": "manual",
       "localizations": {
@@ -13191,23 +13176,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Roughly how many people…"
-          }
-        }
-      }
-    },
-    "大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 %@ 繼續錄麥克風。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 %@ 继续录麦克风。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For meetings where others do most of the talking: recording starts with computer audio only. When you want to speak, click the microphone icon or press %@ to resume the microphone."
           }
         }
       }
@@ -13888,74 +13856,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已下载"
-          }
-        }
-      }
-    },
-    "已下載（1.66 GB）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded (1.66 GB)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下载（1.66 GB）"
-          }
-        }
-      }
-    },
-    "已下載（2.5 GB）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded (2.5 GB)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下载（2.5 GB）"
-          }
-        }
-      }
-    },
-    "已下載（574 MB）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded (574 MB)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下载（574 MB）"
-          }
-        }
-      }
-    },
-    "已下載（60 MB）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded (60 MB)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已下载（60 MB）"
           }
         }
       }
@@ -16905,19 +16805,19 @@
         }
       }
     },
-    "很久沒人說話時提醒，30 分鐘後自動停止": {
+    "很久沒人說話時": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remind me when nobody's talking, and stop after 30 minutes"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "很久没人说话时提醒，30 分钟后自动停止"
+            "value": "很久没人说话时"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When nobody's talking"
           }
         }
       }
@@ -17991,23 +17891,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开设置"
-          }
-        }
-      }
-    },
-    "打開詞彙表": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开词汇表"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Glossary"
           }
         }
       }
@@ -21032,6 +20915,23 @@
         }
       }
     },
+    "改回內建的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改回内建的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Built-In"
+          }
+        }
+      }
+    },
     "改在這台電腦轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -21797,6 +21697,23 @@
         }
       }
     },
+    "整理工具 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理工具 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarizer: %@"
+          }
+        }
+      }
+    },
     "整理工具目前設定為「不整理」。要產生會議紀錄，請到設定選擇 Claude、Codex 或 API。": {
       "extractionState": "manual",
       "localizations": {
@@ -21899,125 +21816,6 @@
         }
       }
     },
-    "整理工具選 Anthropic API 時需要": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the Anthropic API summarizer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 Anthropic API 时需要"
-          }
-        }
-      }
-    },
-    "整理工具選 Antigravity 時需要：安裝 Antigravity CLI 並在終端機執行 agy 登入": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 Antigravity 时需要：安装 Antigravity CLI 并在终端运行 agy 登录"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the Antigravity summarizer: install Antigravity CLI and run agy in Terminal to sign in"
-          }
-        }
-      }
-    },
-    "整理工具選 Claude 時需要：安裝 Claude Code 並在終端機執行 claude 登入": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the Claude summarizer: install Claude Code and sign in by running claude in Terminal"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 Claude 时需要：安装 Claude Code 并在终端运行 claude 登录"
-          }
-        }
-      }
-    },
-    "整理工具選 Codex 時需要：安裝 Codex CLI 並執行 codex login": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the Codex summarizer: install Codex CLI and run codex login"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 Codex 时需要：安装 Codex CLI 并运行 codex login"
-          }
-        }
-      }
-    },
-    "整理工具選 Gemini API 時需要": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the Gemini API summarizer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 Gemini API 时需要"
-          }
-        }
-      }
-    },
-    "整理工具選 OpenAI API 時需要": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the OpenAI API summarizer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 OpenAI API 时需要"
-          }
-        }
-      }
-    },
-    "整理工具選 OpenAI 相容 API 時需要：到「設定 → 整理工具」填網址和模型": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needed for the OpenAI-compatible API summarizer: enter the URL and model in Settings → Summarizer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整理工具选 OpenAI 兼容 API 时需要：到“设置 → 整理工具”填网址和模型"
-          }
-        }
-      }
-    },
     "整理工具還沒設定好：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -22048,6 +21846,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "整理成会议记录"
+          }
+        }
+      }
+    },
+    "整理成會議紀錄，並標出可能聽錯的字。聽錯的字由你決定要不要改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理成会议记录，并标出可能听错的字。听错的字由你决定要不要改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writes meeting notes and marks words that may have been misheard. You decide whether to change them."
           }
         }
       }
@@ -22375,23 +22190,6 @@
         }
       }
     },
-    "新增詞彙": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加词汇"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add term"
-          }
-        }
-      }
-    },
     "新增議題": {
       "extractionState": "manual",
       "localizations": {
@@ -22443,19 +22241,19 @@
         }
       }
     },
-    "新的錄音和匯入預設用這個語言轉錄、整理會議紀錄；錄音選單、匯入時和會議頁都可以改。": {
+    "新的錄音和匯入先用這個語言，聽到別的語言會自動換。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New recordings and imports use this language for transcription and meeting notes. You can change it in the record menu, when importing, and on the meeting page."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新的录音和导入默认用这个语言转写、整理会议记录；录音菜单、导入时和会议页都可以改。"
+            "value": "新的录音和导入先用这个语言，听到别的语言会自动换。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New recordings and imports start with this language and switch automatically when another one is heard."
           }
         }
       }
@@ -23174,23 +22972,6 @@
         }
       }
     },
-    "替說話者取名時，拾音會記下這個人的聲音特徵。之後的會議認出同一個人，就自動帶入名字並標「自動」，不對可以改。聲音特徵只存在這台 Mac 的資料庫，不會上傳，也不會放進匯出的 .shiyin 封包。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When you name a speaker, Shiyin saves that person's voice features. When it recognizes the same person in a later meeting, it fills in the name and marks it “Auto”; you can change it if it's wrong. Voice features stay in the database on this Mac. They're never uploaded or included in exported .shiyin packages."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "替说话人取名时，拾音会记下这个人的声音特征。之后的会议认出同一个人，就自动带入名字并标“自动”，不对可以改。声音特征只存在这台 Mac 的数据库，不会上传，也不会放进导出的 .shiyin 文件包。"
-          }
-        }
-      }
-    },
     "最後 %lld 分鐘沒有人說話，沒有轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -23306,57 +23087,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your company adds a watermark (your name and the export time on every page)."
-          }
-        }
-      }
-    },
-    "會參考詞彙表，中英夾雜、專有名詞比較準；聯發科開源的台灣模型，需要下載約 1.7 GB。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your glossary, so mixed Chinese-English and proper nouns come out better; MediaTek's open-source Taiwanese model, about 1.7 GB to download."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会参考词汇表，中英夹杂、专有名词比较准；联发科开源的台湾模型，需要下载约 1.7 GB。"
-          }
-        }
-      }
-    },
-    "會參考詞彙表，多人會議的漏字和同音字比 Breeze 少、速度快三成；阿里巴巴開源的模型，全程在這台 Mac 上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your glossary; drops fewer words in multi-speaker meetings and confuses fewer homophones than Breeze, about 30% faster. An open-source model from Alibaba that runs entirely on this Mac with no network access; Chinese output is converted to Taiwanese Traditional. Requires a 2.5 GB model download."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会参考词汇表，多人会议的漏字和同音字比 Breeze 少、速度快三成；阿里巴巴开源的模型，全程在这台 Mac 上跑、不连网，输出会转成台湾繁体；需要下载约 2.5 GB 的模型。"
-          }
-        }
-      }
-    },
-    "會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少，速度快三成；阿里巴巴開源的模型，全程在這台 Mac 上跑、不連網；需要下載約 2.5 GB 的模型。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会参考词汇表，大陆口音、多人会议的漏字和同音字比 Breeze 少，速度快三成；阿里巴巴开源的模型，全程在这台 Mac 上跑、不连网；需要下载约 2.5 GB 的模型。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your glossary; drops fewer words and confuses fewer homophones than Breeze with mainland Mandarin accents and in multi-speaker meetings, about 30% faster. An open-source model from Alibaba that runs entirely on this Mac with no network access. Requires a 2.5 GB model download."
           }
         }
       }
@@ -24184,19 +23914,36 @@
         }
       }
     },
-    "會議結束時自動停止錄音": {
+    "會議結束倒數 60 秒後停止，或 30 分鐘沒人說話時停止。停止前都會先提醒。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议结束时自动停止录音"
+            "value": "会议结束倒数 60 秒后停止，或 30 分钟没人说话时停止。停止前都会先提醒。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop recording automatically when the meeting ends"
+            "value": "Stops 60 seconds after the meeting ends, or after 30 minutes with nobody talking. Shiyin reminds you before it stops."
+          }
+        }
+      }
+    },
+    "會議結束時": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议结束时"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the meeting ends"
           }
         }
       }
@@ -24286,23 +24033,6 @@
         }
       }
     },
-    "會議語言跟介面語言不同時，錄音中的即時逐字稿、字幕視窗和會議頁的逐字稿都翻成%@。用這台 Mac 內建的翻譯，不會送出去；粵語沒有系統翻譯。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会议语言跟界面语言不同时，录音中的实时文字稿、字幕窗口和会议页的文字稿都翻成%@。用这台 Mac 内建的翻译，不会送出去；粤语没有系统翻译。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When the meeting language differs from the app language, the live transcript, the captions window and the meeting transcript are translated into %@. Uses the translation built into this Mac, so nothing is sent anywhere. Cantonese has no system translation."
-          }
-        }
-      }
-    },
     "會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。": {
       "extractionState": "manual",
       "localizations": {
@@ -24366,23 +24096,6 @@
         }
       }
     },
-    "有 Claude 桌面版，但拾音要另外安裝 Claude Code（命令列版）：在終端機執行 %@，再執行 claude 登入": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Claude desktop app is installed, but Shiyin needs Claude Code (the command-line version): run %@ in Terminal, then sign in by running claude"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有 Claude 桌面版，但拾音要另外安装 Claude Code（命令行版）：在终端运行 %@，再运行 claude 登录"
-          }
-        }
-      }
-    },
     "有一個音源沒辦法啟動，只錄到另一個：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -24430,6 +24143,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "What hasn't been made clear yet that I could ask about?"
+          }
+        }
+      }
+    },
+    "有問題": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有问题"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs attention"
           }
         }
       }
@@ -24825,23 +24555,6 @@
         }
       }
     },
-    "標準": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标准"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard"
-          }
-        }
-      }
-    },
     "標記這個時間點（⌘B），整理時會被當成重點": {
       "extractionState": "manual",
       "localizations": {
@@ -25211,23 +24924,6 @@
         }
       }
     },
-    "檢查與更新": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查与更新"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status & Updates"
-          }
-        }
-      }
-    },
     "次": {
       "extractionState": "manual",
       "localizations": {
@@ -25258,6 +24954,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "欢迎使用拾音"
+          }
+        }
+      }
+    },
+    "正在下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading"
           }
         }
       }
@@ -26260,6 +25973,23 @@
         }
       }
     },
+    "正常": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
     "正式版的會議紀錄好了；你改過的草稿留在版本紀錄裡，按紀錄分頁「編輯」旁的「復原上一版」可以找回": {
       "extractionState": "manual",
       "localizations": {
@@ -26743,57 +26473,6 @@
         }
       }
     },
-    "沒有下載，正式轉錄使用 macOS 內建辨識": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not downloaded; transcription uses macOS speech recognition"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有下载，正式转写使用 macOS 内建识别"
-          }
-        }
-      }
-    },
-    "沒有下載，正式轉錄用企業伺服器": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not downloaded; transcription uses the enterprise server"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有下载，正式转写用企业服务器"
-          }
-        }
-      }
-    },
-    "沒有下載，正式轉錄用拾音雲端": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有下载，正式转写用拾音云端"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not downloaded; transcription uses Shiyin Cloud"
-          }
-        }
-      }
-    },
     "沒有加到 %@：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -26892,40 +26571,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No terms contain “%@”"
-          }
-        }
-      }
-    },
-    "沒有填": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not set"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有填"
-          }
-        }
-      }
-    },
-    "沒有填網址或模型": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No URL or model entered"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有填网址或模型"
           }
         }
       }
@@ -27151,23 +26796,6 @@
         }
       }
     },
-    "沒有開自動偵測會議語言": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic language detection is off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有开自动检测会议语言"
-          }
-        }
-      }
-    },
     "沒聽清楚你的聲音：請在安靜的地方再錄一次，照著畫面上的文字唸完。": {
       "extractionState": "manual",
       "localizations": {
@@ -27317,23 +26945,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没办法登录"
-          }
-        }
-      }
-    },
-    "沒辦法註冊 %@，可能已經被其他 app 使用。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't register %@. Another app may be using it."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没办法注册 %@，可能已经被其他 app 使用。"
           }
         }
       }
@@ -28360,23 +27971,6 @@
         }
       }
     },
-    "用系統的即時動態顯示錄音": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用系统的实时活动显示录音"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show recording in a system Live Activity"
-          }
-        }
-      }
-    },
     "用詞修正": {
       "extractionState": "manual",
       "localizations": {
@@ -28746,6 +28340,23 @@
         }
       }
     },
+    "疑難排解": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "疑难排解"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troubleshooting"
+          }
+        }
+      }
+    },
     "登入": {
       "extractionState": "manual",
       "localizations": {
@@ -28980,23 +28591,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "退出登录"
-          }
-        }
-      }
-    },
-    "發布拾音的人會給你這個網址（shiyin-update.json）。留空就用安裝版本內建的網址；都沒有的話不會檢查更新。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Whoever distributes Shiyin gives you this URL (shiyin-update.json). Leave it blank to use the one built into this version; if neither is set, Shiyin doesn't check for updates."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发布拾音的人会给你这个网址（shiyin-update.json）。留空就用安装版本内建的网址；都没有的话不会检查更新。"
           }
         }
       }
@@ -29642,40 +29236,6 @@
         }
       }
     },
-    "移除「%@」": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除“%@”"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove \"%@\""
-          }
-        }
-      }
-    },
-    "移除「%@」（會議裡的名字留著）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除“%@”（会议里的名字留着）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove “%@” (names in meetings are kept)"
-          }
-        }
-      }
-    },
     "移除「%@」？": {
       "extractionState": "manual",
       "localizations": {
@@ -29880,36 +29440,19 @@
         }
       }
     },
-    "第一次從網址匯入影片、音檔時會先說明，同意後才能用。": {
+    "第一次錄音時會詢問": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第一次从网址导入视频、音频文件时会先说明，同意后才能用。"
+            "value": "第一次录音时会询问"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The first time you import a video or audio file from a link, Shiyin shows the terms. You can use it after you agree."
-          }
-        }
-      }
-    },
-    "第一次錄音時會詢問；被拒絕的話到「系統設定 → 隱私權與安全性 → 麥克風」打開拾音": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You'll be asked the first time you record. If denied, turn on Shiyin in System Settings → Privacy & Security → Microphone."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第一次录音时会询问；被拒绝的话到“系统设置 → 隐私与安全性 → 麦克风”打开拾音"
+            "value": "You'll be asked the first time you record"
           }
         }
       }
@@ -30441,19 +29984,19 @@
         }
       }
     },
-    "系統錄音權限設定": {
+    "系統的即時動態": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System Audio Settings"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统录音权限设置"
+            "value": "系统的实时动态"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "system Live Activity"
           }
         }
       }
@@ -30543,19 +30086,19 @@
         }
       }
     },
-    "約 1.7 GB 給模型（轉錄 1.66 GB、說話者辨識 21 MB；開%@會議另外 574 MB、自動偵測語言 60 MB），另外加上錄音：轉錄完會壓縮成 m4a，每小時約 10～30 MB": {
+    "約 1.7 GB 給模型（轉錄 1.66 GB、語言偵測 60 MB、說話者辨識 21 MB；開英文會議另外 190 MB、%@會議另外 574 MB），另外加上錄音：轉錄完會壓縮成 m4a，每小時約 10～30 MB": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About 1.7 GB for models (transcription 1.66 GB, speaker recognition 21 MB; another 574 MB for %@ meetings and 60 MB for language detection), plus recordings: they're compressed to m4a after transcription, about 10–30 MB per hour"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "约 1.7 GB 给模型（转写 1.66 GB、说话人识别 21 MB；开%@会议另外 574 MB、自动检测语言 60 MB），另外加上录音：转写完会压缩成 m4a，每小时约 10～30 MB"
+            "value": "约 1.7 GB 给模型（转写 1.66 GB、语言检测 60 MB、说话人识别 21 MB；开英文会议另外 190 MB、%@会议另外 574 MB），另外加上录音：转写完会压缩成 m4a，每小时约 10～30 MB"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About 1.7 GB for models (transcription 1.66 GB, language detection 60 MB, speaker recognition 21 MB; another 190 MB for English meetings and 574 MB for %@ meetings), plus recordings: they're compressed to m4a after transcription, about 10–30 MB per hour"
           }
         }
       }
@@ -30828,6 +30371,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "People can read the notes and transcript and play the recording on the web, but can't download the .shiyin file or import it into Shiyin."
+          }
+        }
+      }
+    },
+    "線上會議選「麥克風＋電腦聲音」，你和對方的聲音會分開錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线上会议选“麦克风＋电脑声音”，你和对方的声音会分开录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For online meetings, choose “Microphone + computer audio”. Your voice and the other side are recorded separately."
           }
         }
       }
@@ -31427,6 +30987,23 @@
         }
       }
     },
+    "聲音特徵只存在這台 Mac，不會上傳。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音特征只存在这台 Mac，不会上传。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice features stay on this Mac and are never uploaded."
+          }
+        }
+      }
+    },
     "聽起來是%@，即時逐字稿和會議語言已經改成%@": {
       "extractionState": "manual",
       "localizations": {
@@ -31478,19 +31055,19 @@
         }
       }
     },
-    "自動偵測會議語言": {
+    "自動停止錄音": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detect meeting language automatically"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动检测会议语言"
+            "value": "自动停止录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop recording automatically"
           }
         }
       }
@@ -31631,19 +31208,53 @@
         }
       }
     },
-    "英文、日文、韓文會議時，用即時逐字稿上方的「翻譯」選單翻成中文：翻譯在上、原文在上或只看翻譯，還沒說完的那一句也會先翻。用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來。第一次錄外語會議時拾音會問你要不要翻；錄音按鈕旁箭頭的選單、設定 → 轉錄的「翻譯」也可以開關。": {
+    "英文、日文、韓文會議時，用即時逐字稿上方的「翻譯」選單翻成中文：翻譯在上、原文在上或只看翻譯，還沒說完的那一句也會先翻。用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來。第一次錄外語會議時拾音會問你要不要翻；錄音按鈕旁箭頭的選單也可以開關。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "英文、日文、韩文会议时，用实时文字稿上方的“翻译”菜单翻成中文：翻译在上、原文在上或只看翻译，还没说完的那一句也会先翻。用 macOS 内建的翻译，在这台 Mac 上翻，不会存起来。第一次录外语会议时拾音会问你要不要翻；录音按钮旁箭头的菜单、设置 → 转写的“翻译”也可以开关。"
+            "value": "英文、日文、韩文会议时，用实时文字稿上方的“翻译”菜单翻成中文：翻译在上、原文在上或只看翻译，还没说完的那一句也会先翻。用 macOS 内建的翻译，在这台 Mac 上翻，不会存起来。第一次录外语会议时拾音会问你要不要翻；录音按钮旁箭头的菜单也可以开关。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When the meeting is in a different language from the app, use the Translate menu above the live transcript: translation first, original first or translation only, and the sentence still being spoken is translated too. It uses macOS's built-in translation on this Mac and isn't saved. Shiyin asks the first time you record a meeting in another language; you can also turn it on or off from the menu in the arrow next to Record, or under Settings → Transcription → Translation."
+            "value": "When the meeting is in a different language from the app, use the Translate menu above the live transcript: translation first, original first or translation only, and the sentence still being spoken is translated too. It uses macOS's built-in translation on this Mac and isn't saved. Shiyin asks the first time you record a meeting in another language; you can also turn it on or off from the menu in the arrow next to Record."
+          }
+        }
+      }
+    },
+    "英文會議的說話者辨識用，約 190 MB。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文会议的说话人识别用，约 190 MB。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells speakers apart in English meetings. About 190 MB."
+          }
+        }
+      }
+    },
+    "英文會議的說話者辨識用，約 190 MB。這個模型只從 Hugging Face 下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文会议的说话人识别用，约 190 MB。这个模型只从 Hugging Face 下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells speakers apart in English meetings. About 190 MB. This model is only downloaded from Hugging Face."
           }
         }
       }
@@ -31695,6 +31306,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "草稿：用录音中的实时文字稿整理的，正式转写完成后会自动更新"
+          }
+        }
+      }
+    },
+    "藍牙耳機連著時，系統預設可能變成耳機的麥克風，現場會議請選這台 Mac 的麥克風。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙耳机连着时，系统默认可能变成耳机的麦克风，现场会议请选这台 Mac 的麦克风。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When Bluetooth headphones are connected, the system default may switch to their microphone. For in-person meetings, choose this Mac's microphone."
+          }
+        }
+      }
+    },
+    "被別的 app 佔用，按了沒有反應：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "被别的 app 占用，按了没有反应：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used by another app and won't work here: %@"
           }
         }
       }
@@ -32279,6 +31924,23 @@
         }
       }
     },
+    "要說話時按麥克風圖示或 %@。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要说话时按麦克风图标或 %@。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the microphone icon or press %@ when you want to speak."
+          }
+        }
+      }
+    },
     "要連上網路才能下載錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -32546,53 +32208,19 @@
         }
       }
     },
-    "詞彙表": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glossary"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "词汇表"
-          }
-        }
-      }
-    },
-    "詞彙表在主視窗側欄的「詞彙」，可以新增、分群組、匯入匯出。": {
+    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Return 加入（可以一次貼上好幾個）；點一下選、⌘ 或 ⇧ 點選好幾個一起加到群組或刪除，雙擊直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "词汇表在主窗口侧边栏的“词汇”，可以添加、分组、导入导出。"
+            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。在上面的框打字就能找，没有的词按 Return 加入（可以一次粘贴好几个）；点一下选、⌘ 或 ⇧ 点击好几个一起加到分组或删除，双击直接改；导入导出在右上角的“⋯”。转写时会先放跟这场会议有关的词。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The glossary is under “Glossary” in the main window’s sidebar, where you can add terms, group them, and import or export."
-          }
-        }
-      }
-    },
-    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Return 加入（可以一次貼上好幾個）；點一下選、⌘ 或 ⇧ 點選好幾個一起加到群組或刪除，雙擊直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。設定的「詞彙表」頁有「打開詞彙表」。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。在上面的框打字就能找，没有的词按 Return 加入（可以一次粘贴好几个）；点一下选、⌘ 或 ⇧ 点击好几个一起加到分组或删除，双击直接改；导入导出在右上角的“⋯”。转写时会先放跟这场会议有关的词。设置的“词汇表”页有“打开词汇表”。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. Type in the box at the top to find a term, and press Return to add it if it isn't there (you can paste several at once). Click to select, ⌘- or ⇧-click to select several and add them to a group or delete them, and double-click to edit; import and export are in the ⋯ at the top right. Transcription puts the terms related to each meeting first. The Glossary page in Settings has an Open Glossary button."
+            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. Type in the box at the top to find a term, and press Return to add it if it isn't there (you can paste several at once). Click to select, ⌘- or ⇧-click to select several and add them to a group or delete them, and double-click to edit; import and export are in the ⋯ at the top right. Transcription puts the terms related to each meeting first."
           }
         }
       }
@@ -32682,6 +32310,23 @@
         }
       }
     },
+    "認識的人（%lld 位）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "认识的人（%lld 位）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People Shiyin Knows (%lld)"
+          }
+        }
+      }
+    },
     "語言": {
       "extractionState": "manual",
       "localizations": {
@@ -32733,19 +32378,19 @@
         }
       }
     },
-    "語言偵測模型還沒下載，下載好之前錄音不會自動偵測": {
+    "語言偵測模型還沒下載，下載好之前不會自動換語言": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The language detection model isn't downloaded yet. Recordings won't detect the language until it is"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "语言检测模型还没下载，下载好之前录音不会自动检测"
+            "value": "语言检测模型还没下载，下载好之前不会自动换语言"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language detection model isn't downloaded yet. The language won't switch automatically until it is"
           }
         }
       }
@@ -32979,57 +32624,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "说话人识别模型（FluidAudio）"
-          }
-        }
-      }
-    },
-    "說話者辨識的模型": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说话人识别的模型"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speaker recognition model"
-          }
-        }
-      }
-    },
-    "說話者辨識選「Nemotron-3」時用，約 190 MB。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说话人识别选“Nemotron-3”时用，约 190 MB。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used when speaker recognition is set to Nemotron-3. About 190 MB."
-          }
-        }
-      }
-    },
-    "說話者辨識選「Nemotron-3」時用，約 190 MB。這個模型只從 Hugging Face 下載。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "说话人识别选“Nemotron-3”时用，约 190 MB。这个模型只从 Hugging Face 下载。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used when speaker recognition is set to Nemotron-3. About 190 MB. This model is only downloaded from Hugging Face."
           }
         }
       }
@@ -33782,23 +33376,6 @@
         }
       }
     },
-    "轉錄前消除喇叭的回音": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转写前消除扬声器的回音"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove speaker echo before transcribing"
-          }
-        }
-      }
-    },
     "轉錄和整理完成後，會議紀錄會出現在這裡。": {
       "extractionState": "manual",
       "localizations": {
@@ -33901,36 +33478,19 @@
         }
       }
     },
-    "轉錄完成後檢查可能聽錯的字": {
+    "轉錄完成後自動整理": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check for misheard words after transcription"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转写完成后检查可能听错的字"
+            "value": "转写完成后自动整理"
           }
-        }
-      }
-    },
-    "轉錄完成後自動整理成會議紀錄": {
-      "extractionState": "manual",
-      "localizations": {
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Summarize automatically after transcription"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转写完成后自动整理成会议记录"
           }
         }
       }
@@ -33965,23 +33525,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes are generated automatically after transcription. The Notes tab runs top to bottom: summary, decisions, action items, open questions, then the discussion by topic; click the timestamp after any line to play the recording from there. Switch “List | Mind map” at the top to draw the notes as a mind map and see every topic at a glance. The menu on the right below the meeting title (it reads something like “General meeting・English”) switches the template to formats such as one-on-one, interview, lecture or brainstorming; after changing it, choose More → Reprocess → Regenerate Notes. To find something, ask directly on the Ask tab, for example “What was the final budget?”. The answer starts with the conclusion, then lists the key points; click the number after a point to play the recording from there. The Ask button in the toolbar searches every meeting at once, and questions like “What did we decide last week?” search by date."
-          }
-        }
-      }
-    },
-    "轉錄時辨識說話者": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identify speakers when transcribing"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转写时识别说话人"
           }
         }
       }
@@ -35331,23 +34874,6 @@
         }
       }
     },
-    "這台電腦只留最近的錄音": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这台电脑只留最近的录音"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep Only Recent Recordings on This Computer"
-          }
-        }
-      }
-    },
     "這台電腦有 %lld 場的錄音只在雲端，刪除後就沒有了；要留著請先在「只在雲端的錄音」那一列按「全部下載」。": {
       "extractionState": "manual",
       "localizations": {
@@ -35402,6 +34928,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "這台電腦留多久的錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑留多久的录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Recordings on This Computer"
           }
         }
       }
@@ -36372,23 +35915,6 @@
         }
       }
     },
-    "這組按鍵被別的 app 佔用了，可以用錄音島或錄音畫面上的「截圖」。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这组按键被别的 app 占用了，可以用录音岛或录音画面上的“截图”。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Another app is using this shortcut. Use Screenshot on the recording island or the recording view."
-          }
-        }
-      }
-    },
     "這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到": {
       "extractionState": "manual",
       "localizations": {
@@ -37008,40 +36534,6 @@
         }
       }
     },
-    "還沒下載，下載好之前錄音不會自動偵測語言": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not downloaded. Recordings won't detect the language until it is"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没下载，下载好之前录音不会自动检测语言"
-          }
-        }
-      }
-    },
-    "還沒下載，第一次轉錄%@會議時會自動下載": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not downloaded. Downloads automatically the first time it is needed for %@ meetings"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没下载，第一次转写%@会议时会自动下载"
-          }
-        }
-      }
-    },
     "還沒匯入": {
       "extractionState": "manual",
       "localizations": {
@@ -37416,23 +36908,6 @@
         }
       }
     },
-    "還沒有詞彙": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有词汇"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No terms yet"
-          }
-        }
-      }
-    },
     "還沒有詞彙。在上面的框打字按 Return 加入；用詞修正時勾選「加進詞彙表」也會加到這裡。": {
       "extractionState": "manual",
       "localizations": {
@@ -37688,23 +37163,6 @@
         }
       }
     },
-    "還沒詢問": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not asked yet"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没询问"
-          }
-        }
-      }
-    },
     "邊錄邊看、邊記": {
       "extractionState": "manual",
       "localizations": {
@@ -37752,6 +37210,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” already exists there"
+          }
+        }
+      }
+    },
+    "都正常": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "都正常"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything looks good"
           }
         }
       }
@@ -38436,23 +37911,6 @@
         }
       }
     },
-    "錄「麥克風＋電腦聲音」時，用喇叭開會的話麥克風也會收到對方的聲音。轉錄前先拿電腦聲音把這些回音扣掉，對方說的話比較不會聽錯；戴耳機、沒有回音時不會改動。錄音檔保留原本的聲音。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录“麦克风＋电脑声音”时，用扬声器开会的话麦克风也会收到对方的声音。转写前先拿电脑声音把这些回音扣掉，对方说的话比较不会听错；戴耳机、没有回音时不会改动。录音文件保留原本的声音。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When you record “Microphone + computer audio” and take the call on speakers, the microphone also picks up the other side. Before transcribing, Shiyin uses the computer audio to remove that echo so their words are recognized more accurately. With headphones, or when there’s no echo, nothing changes. The recording keeps the original sound."
-          }
-        }
-      }
-    },
     "錄一場不會一直守著的線上分享、講座時，按錄音畫面計時旁邊的「定時停止」，選 1 小時後、2 小時後或「指定時間…」（例如 16:00），時間到拾音會自己停止並轉錄，暫停也照算。選單列的拾音圖示、「檔案」選單也可以設定或取消。": {
       "extractionState": "manual",
       "localizations": {
@@ -38466,23 +37924,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "When you record an online talk or lecture you won't be watching the whole time, click Stop Timer next to the clock on the recording screen and choose In 1 Hour, In 2 Hours, or At a Specific Time… (for example 16:00). Shiyin stops and transcribes the recording at that time, even while paused. You can also set or cancel it from the Shiyin icon in the menu bar or the File menu."
-          }
-        }
-      }
-    },
-    "錄一段你自己的聲音，第一場會議就認得你。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录一段你自己的声音，第一场会议就认得你。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Record your own voice so Shiyin recognizes you from your first meeting."
           }
         }
       }
@@ -38517,6 +37958,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Record My Voice…"
+          }
+        }
+      }
+    },
+    "錄一段自己的聲音，第一場會議就認得你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录一段自己的声音，第一场会议就认得你。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record your own voice so Shiyin recognizes you from your first meeting."
           }
         }
       }
@@ -38568,23 +38026,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "录线上会议对方的声音用。第一次选“麦克风＋电脑声音”录音时 macOS 会询问，按允许就好。"
-          }
-        }
-      }
-    },
-    "錄線上會議時選「麥克風＋電腦聲音」：你的聲音和對方的聲音會分別錄在左右聲道。第一次錄電腦聲音時，macOS 會詢問「錄製系統音訊」的權限。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For online meetings, choose “Microphone + computer audio”: your voice and the other side are recorded on the left and right channels. The first time you record computer audio, macOS asks for System Audio Recording permission."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录线上会议时选“麦克风＋电脑声音”：你的声音和对方的声音会分别录在左右声道。第一次录电脑声音时，macOS 会询问“录制系统音频”的权限。"
           }
         }
       }
@@ -38793,23 +38234,6 @@
         }
       }
     },
-    "錄音中 15 分鐘沒人說話時提醒你；再 15 分鐘還是沒人說話就自動停止，只轉錄到最後有人說話的地方，錄音檔完整保留。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin reminds you after 15 minutes with nobody talking. After 15 more minutes of silence it stops recording and transcribes only up to the last speech; the full recording is kept."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中 15 分钟没人说话时提醒你；再 15 分钟还是没人说话就自动停止，只转写到最后有人说话的地方，录音文件完整保留。"
-          }
-        }
-      }
-    },
     "錄音中不能編輯": {
       "extractionState": "manual",
       "localizations": {
@@ -38878,23 +38302,6 @@
         }
       }
     },
-    "錄音中在螢幕上方正中間（有瀏海的 Mac 接在瀏海兩側）顯示錄音的時間和提醒，全螢幕開會、分享畫面時也看得到，分享畫面拍不到它。偵測到線上會議時的「要開始錄音嗎？」也在這裡。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中在屏幕上方正中间（有浏海的 Mac 接在浏海两侧）显示录音的时间和提醒，全屏开会、分享画面时也看得到，分享画面拍不到它。检测到线上会议时的“要开始录音吗？”也在这里。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While recording, the elapsed time and alerts appear at the top center of the screen (around the notch on Macs that have one). You can see it in full-screen meetings and while sharing your screen, and screen sharing doesn't capture it. “Start recording?” for online meetings shows up here too."
-          }
-        }
-      }
-    },
     "錄音中很久沒人說話，拾音自動停止了錄音。要轉錄全部的話，用「更多 → 重新處理 → 重新轉錄」。": {
       "extractionState": "manual",
       "localizations": {
@@ -38946,74 +38353,6 @@
         }
       }
     },
-    "錄音中按 %@ 截圖（在其他 app 裡也能用）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中按 %@ 截图（在其他 app 里也能用）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Press %@ while recording to take a screenshot (works in other apps)"
-          }
-        }
-      }
-    },
-    "錄音中按 %@ 打開或收起字幕視窗（在其他 app 裡也能用）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中按 %@ 打开或收起字幕窗口（在其他 app 里也能用）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Press %@ while recording to show or hide the captions window (works in other apps too)"
-          }
-        }
-      }
-    },
-    "錄音中按 %@ 暫停或繼續錄麥克風（在其他 app 裡也能用）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中按 %@ 暂停或继续录麦克风（在其他 app 里也能用）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Press %@ while recording to pause or resume the microphone (works in other apps too)"
-          }
-        }
-      }
-    },
-    "錄音中按 %@ 標記重點（在其他 app 裡也能用）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While recording, press %@ to mark a highlight (works in other apps too)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中按 %@ 标记重点（在其他 app 里也能用）"
-          }
-        }
-      }
-    },
     "錄音中暫停或繼續錄麥克風（⌃⌥⌘M 在其他 app 裡也能按）": {
       "extractionState": "manual",
       "localizations": {
@@ -39061,23 +38400,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "While recording, the live transcript appears on the left within seconds of speech; My notes on the right stamps the recording time on every new line (you can still edit them later under My notes at the top of the Transcript tab). Press Bookmark (⌘B) at important moments, or ⌃⌥⌘B from any app. Press Pause (⇧⌘P) to take a break; paused time is not recorded. For screenshots, translation, captions and pausing only the microphone, see While Recording below."
-          }
-        }
-      }
-    },
-    "錄音中的時間和暫停、標記重點、停止的按鈕改在系統的動態島（沒有動態島的 Mac 在選單列），錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的島（時間、點開時的提醒和按鈕，沒有會議內容）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中的时间和暂停、标记重点、停止的按钮改在系统的灵动岛（没有灵动岛的 Mac 在菜单栏），录音岛只在提醒、检测会议时出现。共享整个屏幕时对方看得到系统的岛（时间、点开时的提醒和按钮，没有会议内容）。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The recording time and the Pause, Bookmark and Stop buttons move to the system Dynamic Island (the menu bar on Macs without one), and the recording island only appears for alerts and meeting detection. When you share your entire screen, others can see the system island (the time, plus alerts and buttons when it's open — never meeting content)."
           }
         }
       }
@@ -39434,23 +38756,6 @@
         }
       }
     },
-    "錄音按鈕旁的箭頭、錄音畫面也可以換麥克風。藍牙耳機連著時，系統預設可能會自動變成耳機的麥克風，現場會議請選這台 Mac 的麥克風。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can also switch microphones from the arrow next to Record and on the recording screen. When Bluetooth headphones are connected, the system default may switch to their microphone; for in-person meetings, choose this Mac’s microphone."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音按钮旁的箭头、录音画面也可以换麦克风。蓝牙耳机连着时，系统默认可能会自动变成耳机的麦克风，现场会议请选这台 Mac 的麦克风。"
-          }
-        }
-      }
-    },
     "錄音時間": {
       "extractionState": "manual",
       "localizations": {
@@ -39548,36 +38853,36 @@
         }
       }
     },
-    "錄音會送到 %@（公司的伺服器）轉錄，轉完就刪；說話者辨識和聲紋在這台 Mac 上做，聲紋不會送出。會參考詞彙表。連不上時會等，也可以改在這台 Mac 轉錄。": {
+    "錄音會送到 %@（公司的伺服器）轉錄，轉完就刪。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recordings are sent to %@ (your company's server) for transcription and deleted afterwards; speaker identification and voiceprints stay on this Mac. Uses the glossary. If the server can't be reached, Shiyin waits, or you can transcribe on this Mac instead."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音会送到 %@（公司的服务器）转写，转完就删；说话人识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转写。"
+            "value": "录音会送到 %@（公司的服务器）转写，转完就删。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are sent to %@ (your company's server) for transcription and deleted afterwards."
           }
         }
       }
     },
-    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識和聲紋在這台 Mac 上做，聲紋不會送出。會參考詞彙表。忙碌時會等，也可以改在這台 Mac 轉錄。": {
+    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟；说话人识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。忙碌时会等，也可以改在这台 Mac 转写。"
+            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speaker recognition and voiceprints stay on this Mac, and voiceprints are never sent. Uses the glossary. If it's busy it waits, or you can transcribe on this Mac instead."
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes."
           }
         }
       }
@@ -39952,23 +39257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始录音"
-          }
-        }
-      }
-    },
-    "開始錄音後聽約 10 秒，判斷是哪一種語言（%@）；跟會議語言不同而且有把握時會自動切換，錄音畫面可以改回來。需要 60 MB 的語言偵測模型。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After recording starts, listens for about 10 seconds to tell which language is spoken (%@). If it differs from the meeting language and the result is confident, it switches automatically; you can switch back on the recording screen. Needs the 60 MB language detection model."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始录音后听约 10 秒，判断是哪一种语言（%@）；跟会议语言不同而且有把握时会自动切换，录音画面可以改回来。需要 60 MB 的语言检测模型。"
           }
         }
       }
@@ -40932,6 +40220,23 @@
         }
       }
     },
+    "顯示錄音的時間和提醒，全螢幕開會時也看得到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示录音的时间和提醒，全屏开会时也看得到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the recording time and alerts, even in full-screen meetings."
+          }
+        }
+      }
+    },
     "驗證模型失敗：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -41098,23 +40403,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "麦克风权限"
-          }
-        }
-      }
-    },
-    "麥克風權限設定": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microphone Settings"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "麦克风权限设置"
           }
         }
       }

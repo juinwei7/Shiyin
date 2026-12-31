@@ -1,14 +1,22 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// 設定的每一頁（R108、design §82、D184）：側欄的順序、分組、圖示和顏色、搜尋用的關鍵字
+/// 設定的每一頁（R108、R181.7、design §82、D184）：側欄的順序、分組、圖示和顏色、搜尋用的關鍵字
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case provider, templates, recording, transcription, models, speakers, glossary, general, ai, enterprise, status
+    case provider, templates, recording, transcription, models, general, ai, enterprise
 
     var id: String { rawValue }
     static let storageKey = "settingsPage"
     /// 設定視窗的 id（D185）
     static let windowID = "settings"
+
+    /// 存著的頁面（R181.7）：以前單獨一頁、現在併進別頁的，開到併進去的那一頁；詞彙表那頁拿掉了、不認得的開第一頁
+    init(stored: String?) {
+        switch stored {
+        case "speakers": self = .transcription  // l10n-skip
+        case "status": self = .general  // l10n-skip
+        default: self = SettingsPage(rawValue: stored ?? "") ?? .provider
+        }
+    }
 
     var title: String {
         switch self {
@@ -17,12 +25,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .recording: MeetingLanguage.ui(zh: "錄音", en: "Recording")
         case .transcription: MeetingLanguage.ui(zh: "轉錄", en: "Transcription")   // 「轉錄」在別處是動詞（Transcribing）
         case .models: String(localized: "模型與空間")
-        case .speakers: MeetingLanguage.ui(zh: "說話者", en: "Speakers")
-        case .glossary: String(localized: "詞彙表")
         case .general: String(localized: "一般")
         case .ai: String(localized: "AI 工具")
         case .enterprise: String(localized: "帳號")
-        case .status: String(localized: "檢查與更新")
         }
     }
 
@@ -33,12 +38,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .recording: "mic.fill"
         case .transcription: "waveform"
         case .models: "internaldrive.fill"
-        case .speakers: "person.2.fill"
-        case .glossary: "character.book.closed.fill"
         case .general: "gearshape.fill"
         case .ai: "puzzlepiece.extension.fill"
         case .enterprise: "person.crop.circle.fill"
-        case .status: "checkmark.seal.fill"
         }
     }
 
@@ -50,48 +52,40 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .recording: Color(red: 0.92, green: 0.26, blue: 0.26)
         case .transcription: Color(red: 0.16, green: 0.48, blue: 0.95)
         case .models, .general: Color(red: 0.52, green: 0.53, blue: 0.57)
-        case .speakers: Color(red: 0.11, green: 0.66, blue: 0.68)
-        case .glossary: Color(red: 0.62, green: 0.44, blue: 0.28)
         case .ai: Color(red: 0.35, green: 0.35, blue: 0.86)
         case .enterprise: Color(red: 0.33, green: 0.45, blue: 0.62)
-        case .status: Color(red: 0.2, green: 0.68, blue: 0.36)
         }
     }
 
     /// 側欄的分組（組和組之間空一點）
-    static let groups: [[SettingsPage]] = [[.provider, .templates], [.recording, .transcription, .models], [.speakers, .glossary],
-                                           [.general, .ai, .enterprise, .status]]
+    static let groups: [[SettingsPage]] = [[.provider, .templates], [.recording, .transcription, .models], [.general, .ai, .enterprise]]
 
-    /// 搜尋用（R108.4）：那一頁項目的名稱，加上常用的說法
+    /// 搜尋用（R108.4）：那一頁項目的名稱，加上常用的說法。平常不出現的（下載來源、更新網址…）不放，搜到了那一頁卻看不到（R181.8）
     var keywords: [String] {
         switch self {
         case .provider:
-            [String(localized: "轉錄完成後自動整理成會議紀錄"), String(localized: "轉錄完成後檢查可能聽錯的字"), String(localized: "模型"),
+            [String(localized: "轉錄完成後自動整理"), String(localized: "檢查可能聽錯的字"), String(localized: "模型"),
              String(localized: "測試整理工具"), "Claude", "Codex", "Antigravity", "ChatGPT", "OpenAI", "Gemini", "Anthropic", "API key"]
         case .templates: [String(localized: "要產生的段落"), String(localized: "自訂段落"), String(localized: "設為預設範本")]
         case .recording:
-            [String(localized: "錄音來源"), String(localized: "麥克風"), String(localized: "麥克風權限設定"), String(localized: "系統錄音權限設定"),
-             String(localized: "偵測到線上會議時提醒錄音"), String(localized: "會議結束時自動停止錄音"), String(localized: "在螢幕上方顯示錄音島"),
-             String(localized: "提醒與快捷鍵"), String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
-                + (LiveActivitySupport.isAvailable ? [String(localized: "用系統的即時動態顯示錄音")] : [])   // 這一版有、系統是 27.3 以上才有這個開關（R81.13.6）
+            [String(localized: "錄音來源"), String(localized: "麥克風"),
+             String(localized: "偵測到線上會議時提醒錄音"), String(localized: "自動停止錄音"), String(localized: "在螢幕上方顯示錄音島"),
+             String(localized: "提醒與快捷鍵"), String(localized: "全域快捷鍵"), String(localized: "標記重點"), String(localized: "截圖"),
+             String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
         case .transcription:
-            [String(localized: "正式轉錄"), String(localized: "轉錄時辨識說話者"), String(localized: "說話者辨識的模型"),
-             String(localized: "轉錄前消除喇叭的回音"),
-             String(localized: "錄音中顯示即時逐字稿"), String(localized: "預設會議語言"), String(localized: "中文的字"),
-             String(localized: "自動偵測會議語言"), String(localized: "翻譯"), String(localized: "顯示方式"), "Breeze", "Qwen", "Whisper", "Nemotron"]
+            [String(localized: "正式轉錄"), String(localized: "錄音中顯示即時逐字稿"), String(localized: "預設會議語言"), String(localized: "中文的字"),
+             MeetingLanguage.ui(zh: "說話者", en: "Speakers"), String(localized: "記住說話者的聲音，之後的會議自動帶入名字"),
+             String(localized: "我的聲音"), String(localized: "認識的人"), "Breeze", "Qwen", "Whisper"]
         case .models:
             [String(localized: "模型"), String(localized: "儲存空間"), String(localized: "資料位置"),
-             String(localized: "轉錄完成後把錄音壓縮成 m4a（約每小時 10～30 MB）"), String(localized: "下載來源"), "Breeze", "Qwen", "Whisper",
-             "Hugging Face", "hf-mirror"]
-        case .speakers: [String(localized: "記住說話者的聲音，之後的會議自動帶入名字"), String(localized: "我的聲音"), String(localized: "認識的人")]
-        case .glossary: [String(localized: "新增詞彙")]
+             String(localized: "轉錄完成後把錄音壓縮成 m4a（約每小時 10～30 MB）"), "Breeze", "Qwen", "Whisper"]
         case .general:
             [String(localized: "會議內容的文字大小"), String(localized: "分享畫面時藏起拾音的視窗"), String(localized: "在 Dock 顯示拾音"),
-             String(localized: "選單列"), String(localized: "重新顯示首次使用引導"),
+             String(localized: "選單列"), String(localized: "更新"), String(localized: "檢查更新"), String(localized: "目前版本"),
+             String(localized: "環境檢查"), String(localized: "疑難排解"), String(localized: "重新顯示首次使用引導"),
              String(localized: "重建搜尋索引"), String(localized: "匿名使用統計")]
         case .ai: [String(localized: "讓 AI 工具讀取會議"), "MCP", "Claude Code", "Claude Desktop", "Codex", "Cursor", "Grok Build", "GitHub Copilot", "VS Code", "Antigravity", "LM Studio"]
         case .enterprise: [String(localized: "網址"), String(localized: "登入"), String(localized: "企業伺服器"), String(localized: "拾音雲端"), String(localized: "方案"), String(localized: "登出")]
-        case .status: [String(localized: "更新"), String(localized: "檢查更新"), String(localized: "目前版本"), String(localized: "環境檢查")]
         }
     }
 
@@ -112,7 +106,7 @@ extension OpenWindowAction {
 /// 設定視窗（R108、design §82）：左邊側欄、右邊那一頁
 struct SettingsView: View {
     #if DEBUG
-    /// shiyinctl preview settings <頁面>：預覽視窗一開始停在哪一頁（代號或 0～10）
+    /// shiyinctl preview settings <頁面>：預覽視窗一開始停在哪一頁（代號或 0～7）
     nonisolated(unsafe) static var previewPage: SettingsPage?
     /// shiyinctl preview settings <頁面> height=<點>：拉高看下面的段落（桌面層的預覽視窗捲不了）
     nonisolated(unsafe) static var previewHeight: CGFloat?
@@ -123,7 +117,7 @@ struct SettingsView: View {
 
     init() {
         // 上次停在哪一頁（R108.5）；DEBUG 的預覽指定起始頁，不寫進設定
-        var start = SettingsPage(rawValue: UserDefaults.standard.string(forKey: SettingsPage.storageKey) ?? "") ?? .provider
+        var start = SettingsPage(stored: UserDefaults.standard.string(forKey: SettingsPage.storageKey))
         #if DEBUG
         if let previewPage = Self.previewPage { start = previewPage }
         #endif
@@ -154,6 +148,12 @@ struct SettingsView: View {
                 }
             }
             .listStyle(.sidebar)
+            // 一頁都對不上：說找不到，不要整條空白
+            .overlay {
+                if !SettingsPage.allCases.contains(where: { $0.matches(query) }) {
+                    Text("找不到「\(query)」").foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 14)
+                }
+            }
             .searchable(text: $query, placement: .sidebar, prompt: Text("搜尋設定"))
             .onChange(of: query) { _, value in
                 // 只剩一頁時直接選它（R108.4）
@@ -163,7 +163,8 @@ struct SettingsView: View {
             .onChange(of: storedPage) { _, value in
                 // 從會議頁的「打開設定」指定頁面時，開著的設定視窗跟著換
                 // 側欄還留著搜尋的字、篩掉了要去的那頁時清掉搜尋
-                if let target = SettingsPage(rawValue: value), target != page {
+                let target = SettingsPage(stored: value)
+                if target != page {
                     page = target
                     if !target.matches(query) { query = "" }
                 }
@@ -202,7 +203,7 @@ struct SettingsIcon: View {
     }
 }
 
-/// 右邊的那一頁：原本的段落照搬（R108.6，項目和存的鍵都沒變）
+/// 右邊的那一頁
 struct SettingsPageView: View {
     let page: SettingsPage
     /// 範本頁外層 Form 的上下留白（量的：再多會出現外層的捲軸）
@@ -216,15 +217,12 @@ struct SettingsPageView: View {
             GeometryReader { page in
                 Form { Section { TemplateSettings().frame(height: max(460, page.size.height - Self.templatePageInset)) } }.formStyle(.grouped)
             }
-        case .recording: RecordingSettings(part: .recording)
-        case .transcription: RecordingSettings(part: .transcription)
+        case .recording: RecordingSettings()
+        case .transcription: TranscriptionSettings()
         case .models: ModelsSettings()
-        case .speakers: Form { Section { SpeakerSettings() } }.formStyle(.grouped)
-        case .glossary: Form { Section { GlossarySettings() } }.formStyle(.grouped)
-        case .general: AdvancedSettings(part: .general)
+        case .general: GeneralSettings()
         case .ai: Form { MCPSettings() }.formStyle(.grouped)
         case .enterprise: AccountSettings()
-        case .status: AdvancedSettings(part: .status)
         }
     }
 }

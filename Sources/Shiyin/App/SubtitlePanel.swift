@@ -297,7 +297,7 @@ struct SubtitleView: View {
         HStack(spacing: 6) {
             roundButton("textformat.size.smaller", help: String(localized: "字小一點")) { fontSize = max(16, fontSize - 2) }
             roundButton("textformat.size.larger", help: String(localized: "字大一點")) { fontSize = min(40, fontSize + 2) }
-            roundButton("xmark", help: String(localized: "關掉字幕視窗（\(GlobalHotKey.subtitleDisplay)）")) { model.setSubtitles(false) }
+            roundButton("xmark", help: String(localized: "關掉字幕視窗（\(GlobalHotKey.Key.subtitle.display)）")) { model.setSubtitles(false) }
         }
     }
 

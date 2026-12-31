@@ -637,7 +637,7 @@ enum DebugControl {
             switch args.count > 1 ? args[1] : "toggle" {
             case "on": model.setSubtitles(true)
             case "off": model.setSubtitles(false)
-            case "hotkey": GlobalHotKey.shared.fireSubtitle()   // 等於在別的 app 按 ⌃⌥⌘T
+            case "hotkey": GlobalHotKey.shared.fire(.subtitle)   // 等於在別的 app 按 ⌃⌥⌘T
             case "wheel": if args.count > 2, let points = Int32(args[2]) { SubtitlePanel.shared.wheel(points) }   // 在字幕上捲滾輪幾點，正的往上
             case "drag":   // 在字幕視窗的 (x, y) 按下、拖 (dx, dy)
                 let n = args.dropFirst(2).compactMap(Double.init)
@@ -1308,7 +1308,7 @@ enum DebugControl {
         case "sidebar":   // sidebar people|meetings|glossary：側欄的「所有會議／人物／詞彙」（design §60.2、§103）
             model.sidebarMode = args.count > 1 ? SidebarMode(rawValue: args[1]) ?? .meetings : .meetings
             model.reloadPeopleOverview()
-        case "openglossary": model.showGlossary()   // 等於按設定頁的「打開詞彙表」（design §103）
+        case "openglossary": model.showGlossary()   // 主視窗切到「詞彙」（design §103）
         case "person":   // person <人的 id>：側欄切到人物、選這個人
             model.sidebarMode = .people
             model.reloadPeopleOverview()
@@ -1391,7 +1391,7 @@ enum DebugControl {
             guard args.count > 1, let image = ScreenImages.load(URL(fileURLWithPath: args[1])) else { break }
             if args.count > 2, let seconds = Double(args[2]), let id = model.selection { model.addScreens([image], at: seconds, to: id) }
             else { model.addScreensHere([image]) }
-        case "screenshot": GlobalHotKey.shared.fireScreenshot()   // 同按 ⌃⌥⌘S
+        case "screenshot": GlobalHotKey.shared.fire(.screenshot)   // 同按 ⌃⌥⌘S
         case "screenmove": if args.count > 2, let screen = Int64(args[1]), let seconds = Double(args[2]) { model.moveScreen(screen, to: seconds) }
         case "screendelete": if args.count > 1, let screen = Int64(args[1]) { model.deleteScreen(screen) }
         case "screenpreview":   // screenpreview <id>：放大（Quick Look）；screenpreview off 關掉
@@ -1423,7 +1423,7 @@ enum DebugControl {
             if args.count > 1 && args[1] == "mindmap" { model.copyMindMap() }
             else { model.copyNotes(args.count > 1 && args[1] == "plain" ? .plain : args.count > 1 && args[1] == "md" ? .markdown : .rich) }
         case "search": model.searchQuery = args.count > 1 ? args[1] : ""
-        case "rebuildsearch": model.rebuildSearchIndex()   // 等於設定「進階」的「重建搜尋索引」（在背景做，design §118.3）
+        case "rebuildsearch": model.rebuildSearchIndex()   // 等於設定「一般」的「重建搜尋索引」（在背景做，design §118.3）
         case "openhit": if let index = Int(args[1]), model.searchResults.indices.contains(index) { model.openSearchHit(model.searchResults[index]) }
         case "model" where args.count > 2 && args[2] == "nemotron":   // model start|delete nemotron（R87，FluidAudio 下載）
             args[1] == "start" ? model.models.prepareNemotron() : args[1] == "delete" ? model.models.deleteNemotron() : ()
@@ -1787,11 +1787,10 @@ enum DebugControl {
         // 全域快捷鍵（R11.3）：不能送按鍵，用這個模擬按下
         case "hotkey":   // hotkey [bookmark|mic]：模擬按下 ⌃⌥⌘R（或 ⌃⌥⌘B、⌃⌥⌘M）
             switch args.count > 1 ? args[1] : "" {
-            case "bookmark": GlobalHotKey.shared.fireBookmark()
-            case "mic": GlobalHotKey.shared.fireMic()
-            default: GlobalHotKey.shared.fire()
+            case "bookmark": GlobalHotKey.shared.fire(.bookmark)
+            case "mic": GlobalHotKey.shared.fire(.mic)
+            default: GlobalHotKey.shared.fire(.record)
             }
-        case "hotkeyenable": GlobalHotKey.shared.setEnabled(args[1] == "1")
         // 點通知後的動作（系統的點擊沒辦法模擬，直接呼叫同一個處理函式）
         case "opennotification": if let id { model.notifier.onOpen?(id) }
         // exportsheet 1 [<項目> <格式> [<存檔路徑>]]：打開匯出對話框、選好項目和格式；給了存檔路徑時「存檔…」不開存檔面板、
@@ -1888,18 +1887,19 @@ enum DebugControl {
             // preview detail：目前選取的會議頁（量長會議的效能用，design §21.12：不在畫面上的視窗 SwiftUI 不更新）
             let onboarding = args.count > 1 && args[1] == "onboarding"
             let detailPage = args.count > 1 && args[1] == "detail"
-            // preview settings <頁面代號或 0～10>：預覽視窗一開始停在那一頁（provider、templates、recording、transcription、models、
-            // speakers、glossary、general、ai、enterprise、status，R108）
+            // preview settings <頁面代號或 0～7>：預覽視窗一開始停在那一頁（provider、templates、recording、transcription、models、
+            // general、ai、enterprise；以前的代號照 SettingsPage(stored:)，R181.7）
             let settingsPreview = args.count > 1 && args[1] == "settings"
-            let pageArg = args.count > 2 && !args[2].hasPrefix("height=") && args[2] != "front" ? args[2] : ""
+            let pageArg = args.count > 2 && !args[2].contains("=") && args[2] != "front" ? args[2] : ""
             SettingsView.previewPage = settingsPreview
-                ? SettingsPage(rawValue: pageArg) ?? Int(pageArg).flatMap { SettingsPage.allCases.indices.contains($0) ? SettingsPage.allCases[$0] : nil } ?? .provider
+                ? Int(pageArg).flatMap { SettingsPage.allCases.indices.contains($0) ? SettingsPage.allCases[$0] : nil } ?? SettingsPage(stored: pageArg)
                 : nil
-            // height=<點>：設定頁要看下面的段落時拉高（桌面層的視窗捲不了）
+            // height=<點>：設定頁要看下面的段落時拉高（桌面層的視窗捲不了）；width=<點>：看最窄的視窗（720）
             let height = args.first { $0.hasPrefix("height=") }.flatMap { Double($0.dropFirst(7)) }
+            let width = args.first { $0.hasPrefix("width=") }.flatMap { Double($0.dropFirst(6)) }
             SettingsView.previewHeight = height.map { CGFloat($0) }
             let size = detailPage ? NSSize(width: 1100, height: 760)
-                : settingsPreview ? NSSize(width: 820, height: height ?? 620) : NSSize(width: 640, height: height ?? 600)
+                : settingsPreview ? NSSize(width: width ?? 820, height: height ?? 620) : NSSize(width: 640, height: height ?? 600)
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
                                   backing: .buffered, defer: false)
             // 加 front：放在一般視窗層（會出現在使用者畫面上），輔助使用才看得到、按得到裡面的按鈕
@@ -2037,7 +2037,7 @@ enum DebugControl {
             "screenshotProblem": model.screenshotProblem.map { "\($0)" } ?? "",
             "screenPreview": model.screenPreview?.lastPathComponent ?? "",
             "movingScreen": model.movingScreen ?? 0,
-            "screenshotHotKey": GlobalHotKey.shared.isScreenshotRegistered,
+            "screenshotHotKey": GlobalHotKey.shared.isRegistered(.screenshot),
             // 選中的會議：說話者的名字、來源、建議、最像的幾位認識的人（R33，「自動」名字的選單）
             "speakers": (model.detail?.speakers ?? [:]).keys.sorted().map { idx -> [String: Any] in
                 ["idx": idx, "name": model.detail?.speakers[idx] ?? "", "source": model.detail?.speakerSources[idx] ?? "",
@@ -2048,7 +2048,7 @@ enum DebugControl {
             "glossarySelection": model.glossary.filter { model.glossarySelection.contains($0.id ?? -1) }.map(\.term),
             "glossaryFind": model.glossaryQuery,
             "glossaryFindHint": model.glossaryFindHint(model.glossaryQuery) ?? "",
-            "environment": model.environment.items.map { ["name": $0.name, "ok": $0.ok, "detail": $0.detail, "fix": $0.fix] },
+            "environment": model.environment.items.map { ["id": $0.id, "name": $0.name, "ok": $0.ok, "detail": $0.detail] },
             "meetings": model.meetings.map { ["id": $0.id, "title": $0.meeting.displayTitle, "date": $0.meeting.meetingDate,
                                                "status": model.status($0).label, "audio": $0.meeting.audioFile,
                                                "template": $0.meeting.templateId, "folder": model.folderName($0.meeting.folderId), "folderId": $0.meeting.folderId.map { $0 as Any } ?? NSNull()] },
@@ -2110,13 +2110,13 @@ enum DebugControl {
             "micPauses": { () -> [String: Any] in
                 let live: [[Double]] = model.recorder.micPauses.map { [$0.start, $0.end ?? -1] }
                 let detail: [[Double]] = (model.detail?.micPauses ?? []).map { [$0.start, $0.end ?? -1] }
-                return ["live": live, "detail": detail, "hotkey": GlobalHotKey.shared.isMicRegistered]
+                return ["live": live, "detail": detail, "hotkey": GlobalHotKey.shared.isRegistered(.mic)]
             }(),
             // 字幕視窗（design §106.5、§106.8）
             "subtitle": ["visible": SubtitlePanel.shared.isVisible, "modelVisible": model.subtitlesVisible,
                          "frame": SubtitlePanel.shared.frame.map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [],
                          "lines": SubtitleLine.lines(model).map { ["primary": $0.primary, "secondary": $0.secondary ?? "", "volatile": $0.volatile] as [String: Any] },
-                         "hotkey": GlobalHotKey.shared.isSubtitleRegistered],
+                         "hotkey": GlobalHotKey.shared.isRegistered(.subtitle)],
             // 會議頁逐字稿的翻譯（design §106.8）
             "transcriptTranslation": { () -> [String: Any] in
                 let t = model.transcriptTranslation
@@ -2183,7 +2183,7 @@ enum DebugControl {
             "models": ["breeze": "\(model.models.state)", "japanese": "\(model.models.state(.japanese))",
                        "qwen": "\(model.models.combinedState(.qwen))",
                        "languageDetection": "\(model.models.state(.languageDetection))", "diarizer": "\(model.models.diarizerState)",
-                       "nemotron": "\(model.models.nemotronState)", "diarizationModel": AppSettings.diarizationModel.rawValue,
+                       "nemotron": "\(model.models.nemotronState)",
                        "source": AppSettings.modelSource.rawValue, "connectivityFailed": model.models.connectivityFailed,
                        "diarizerFilesComplete": DiarizerFiles.isComplete()],
             "exportMeeting": model.exportMeetingId as Any,
@@ -2204,8 +2204,8 @@ enum DebugControl {
                        "received": model.updater.progress?.received ?? -1, "total": model.updater.progress?.total ?? -1,
                        "progressText": model.updater.progress?.text ?? "",
                        "version": Updater.currentVersion, "feed": Updater.feedURLString],
-            "hotkey": ["registered": GlobalHotKey.shared.isRegistered, "status": Int(GlobalHotKey.shared.status),
-                       "bookmarkRegistered": GlobalHotKey.shared.isBookmarkRegistered],
+            "hotkey": ["registered": GlobalHotKey.shared.isRegistered(.record), "bookmarkRegistered": GlobalHotKey.shared.isRegistered(.bookmark),
+                       "conflicts": GlobalHotKey.shared.conflicts(recording: model.recorder.isRecording).map(\.display)],
             "notifications": model.notifier.recent,
             "notificationSounds": model.notifier.sounds,
             "filteredIds": model.filteredMeetings.map(\.id),

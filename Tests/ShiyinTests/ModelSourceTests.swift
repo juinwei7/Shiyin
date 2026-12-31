@@ -53,6 +53,14 @@ final class ModelSourceTests: ShiyinTestCase {
         XCTAssertFalse(ModelSource.suggestsMirror(source: .hfMirror, connectivityFailed: true, simplifiedInterface: true, region: "CN"))
     }
 
+    /// 設定裡的「下載來源」（R181.10）：選了鏡像的一直看得到；用官方的，連不到時才出現
+    func testShowsPicker() {
+        XCTAssertFalse(ModelSource.showsPicker(source: .huggingFace, connectivityFailed: false))
+        XCTAssertTrue(ModelSource.showsPicker(source: .huggingFace, connectivityFailed: true))
+        XCTAssertTrue(ModelSource.showsPicker(source: .hfMirror, connectivityFailed: false))
+        XCTAssertTrue(ModelSource.showsPicker(source: .hfMirror, connectivityFailed: true))
+    }
+
     // MARK: 說話者辨識模型（design §132.3）
 
     func testManifestMatchesFluidAudio() {

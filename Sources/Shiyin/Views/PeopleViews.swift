@@ -331,10 +331,10 @@ struct PeopleEmptyView: View {
             } actions: {
                 Button("錄一段我的聲音…") {
                     model.requestEnrollVoice = true
-                    openWindow.settings(.speakers)
+                    openWindow.settings(.transcription)
                 }
                 .disabled(!AppSettings.voiceprints || model.recorder.isRecording)
-                .help(!AppSettings.voiceprints ? String(localized: "先到「設定 → 說話者」打開「記住說話者的聲音」")
+                .help(!AppSettings.voiceprints ? String(localized: "先到「設定 → 轉錄」打開「記住說話者的聲音」")
                       : model.recorder.isRecording ? String(localized: "錄音中不能錄（麥克風在用）") : "")
             }
         } else {

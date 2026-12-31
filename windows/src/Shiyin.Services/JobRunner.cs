@@ -309,7 +309,7 @@ public sealed partial class JobRunner
             }
         if (settings.UseFastTranscriber && !models.IsInstalled(ModelStore.Model.FastRecognition)) waiting = true;
         if (waiting) models.AutoStart(ModelStore.Model.FastRecognition);
-        if (settings.Diarize && !models.IsInstalled(ModelStore.Model.Diarization))
+        if (!models.IsInstalled(ModelStore.Model.Diarization))
         {
             models.AutoStart(ModelStore.Model.Diarization);
             // 下載失敗時不擋：這次不分說話者
@@ -562,12 +562,12 @@ public sealed partial class JobRunner
     }
 
     /// <summary>
-    /// 正式轉錄前用整場確認語言（M§138.3、R166.3；同 Mac 的 checkLanguage）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
+    /// 正式轉錄前用整場確認語言（M§138.3、R166.3；同 Mac 的 checkLanguage）：語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
     /// 還沒送上伺服器才叫（送上去的語言記在工作裡）；平均最有把握的語言跟現在的語系不同才換（粵語的會議偵測到中文不換），記下換掉之前的語言給會議頁「改回」
     /// </summary>
     MeetingLanguage? CheckLanguage(Meeting meeting, string audio, CancellationToken cancel)
     {
-        if (!settings.AutoDetectLanguage || meeting.LanguageSource == LanguageSource.Manual.Code() || DetectLanguage is not { } detect
+        if (meeting.LanguageSource == LanguageSource.Manual.Code() || DetectLanguage is not { } detect
             || !models.IsInstalled(ModelStore.Model.LanguageDetection)) return null;
         var current = meeting.MeetingLanguage;
         try
@@ -823,7 +823,7 @@ public sealed partial class JobRunner
                 },
             };
             // 說話者在伺服器辨識：不看這台電腦有沒有說話者辨識的模型
-            return transcriber.Transcribe(wav, bytes, sha256, options with { Diarize = settings.Diarize }, payload.RemoteId, cancel).GetAwaiter().GetResult();
+            return transcriber.Transcribe(wav, bytes, sha256, options with { Diarize = true }, payload.RemoteId, cancel).GetAwaiter().GetResult();
         }
         catch (OperationCanceledException) when (!stopping.IsCancellationRequested)
         {

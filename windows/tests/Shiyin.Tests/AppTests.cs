@@ -198,7 +198,7 @@ public sealed partial class AppTests : IDisposable
     [Fact]
     public void CancellingWhileTheModelLoadsShowsCancelledRightAway()
     {
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { [AppSettings.AutoDetectLanguageKey] = "NO" });
+        var settings = AppSettings.InMemory();
         var engines = new LoadingEngines();
         var controller = Controller(settings, out _, engines: engines);
         var wav = Path.Combine(home.Path, "取消.wav");
@@ -290,7 +290,7 @@ public sealed partial class AppTests : IDisposable
     {
         // Windows 用唯讀檔測不出來（會先拿掉屬性），這裡用不能寫的資料夾
         if (OperatingSystem.IsWindows()) return;
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none", ["autoDetectLanguage"] = "NO" });
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
         var controller = Controller(settings, out _);
         var ids = Enumerable.Range(0, 2).Select(i => db.InsertMeeting(new Meeting { Title = $"舊的 {i}", MeetingDate = "2026-01-01" }, "wav").Id!.Value).ToList();
         foreach (var id in ids) File.WriteAllText(paths.AudioPath(db.Meeting(id)!), "x");
@@ -382,7 +382,7 @@ public sealed partial class AppTests : IDisposable
     [Fact]
     public async Task RecordingIsSavedAndQueued()
     {
-        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" });
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO" });
         var activity = new ActivityLog(Path.Combine(home.Path, "activity.json"));
         var controller = Controller(settings, out var recorder, activity);
         var source = Path.Combine(home.Path, "src.wav");

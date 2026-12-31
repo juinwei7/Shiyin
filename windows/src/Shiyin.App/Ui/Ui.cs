@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -684,6 +685,20 @@ public static class Ui
     }
 
     /// <summary>
+    /// 左邊佔滿（長的會換行）、右邊照內容寬的兩欄。不用 Bar(null, …)：空的左欄也會留間距，跟上下的設定左邊對不齊
+    /// （2026-11-29 虛擬機）
+    /// </summary>
+    public static Grid TwoColumns(FrameworkElement main, FrameworkElement? side, double spacing = 12)
+    {
+        var grid = new Grid { ColumnSpacing = spacing };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(main);
+        if (side is not null) { Grid.SetColumn(side, 1); grid.Children.Add(side); }
+        return grid;
+    }
+
+    /// <summary>
     /// 放進內容欄（R175、W§11.93）：整欄最寬 PageColumn.MaxWidth × 文字大小，視窗更寬時置中。
     /// padding 是欄外面那一層已經加的左右內距（Border.Padding、Ui.Scroll 的）；內距在 child 自己身上（Padding、Margin）就給 0。
     /// 底色、分隔線要整個視窗寬的放在外面那一層
@@ -814,6 +829,82 @@ public static class Ui
         t.Toggled += (_, _) => changed(t.IsOn);
         if (description is not null) ToolTipService.SetToolTip(t, description);
         return t;
+    }
+
+    /// <summary>
+    /// 設定的一項（R181.9、design-windows §11.101）：左邊標題和一行小字，右邊開關或選單（同 Windows 11 的設定、Mac 的設定頁）；右邊太寬時換到下面。
+    /// 標題從元件的 Header 拿出來放左邊，元件的名字（朗讀、UI Automation、重畫時找回焦點）照舊是它
+    /// </summary>
+    public static SettingRow Setting(Control control, string? caption = null)
+    {
+        var title = Text("");
+        FrameworkElement side = control;
+        TextBlock? state = null;
+        if (control is ComboBox box) (title.Text, box.Header) = (box.Header as string ?? "", null);
+        else if (control is ToggleSwitch toggle)
+        {
+            (title.Text, toggle.Header) = (toggle.Header as string ?? "", null);
+            // 「開啟／關閉」在開關左邊（同 Windows 11 的設定）：開關靠右對齊，切換時不會左右移。朗讀會唸開關自己的狀態，這兩個字不用再唸
+            var (on, off) = (toggle.OnContent as string ?? "", toggle.OffContent as string ?? "");
+            (toggle.OnContent, toggle.OffContent) = ("", "");
+            state = Text(toggle.IsOn ? on : off, wrap: false);
+            state.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetAccessibilityView(state, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            toggle.Toggled += (_, _) => state.Text = toggle.IsOn ? on : off;
+            // 內建的樣式最窄 154、開關右邊留 12 給「開啟／關閉」：拿掉才會貼齊右邊
+            toggle.MinWidth = 0;
+            toggle.Margin = new Thickness(0, 0, -12, 0);
+            side = Row(12, state, toggle);
+        }
+        AutomationProperties.SetName(control, title.Text);
+        // 不能改的時候標題一起變淡（原本的 Header 就會）
+        void Dim() { title.Opacity = control.IsEnabled || HighContrast ? 1 : 0.4; if (state is not null) state.Opacity = title.Opacity; }
+        control.IsEnabledChanged += (_, _) => Dim();
+        Dim();
+        return new SettingRow(Column(2, title, caption is null ? null : Caption(caption)), side);
+    }
+}
+
+/// <summary>設定的一項的排法：右邊放得下就左右排、上下置中；剩給左邊的不到 <see cref="LeastText"/>（而且左邊的字放不下）時，右邊換到下面靠左</summary>
+public sealed partial class SettingRow : Panel
+{
+    const double Gap = 16, Below = 8, LeastText = 200;
+    readonly FrameworkElement text, side;
+    bool beside = true;
+
+    public SettingRow(FrameworkElement text, FrameworkElement side)
+    {
+        (this.text, this.side) = (text, side);
+        Children.Add(text);
+        Children.Add(side);
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        side.Measure(available);
+        text.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var width = double.IsInfinity(available.Width) ? text.DesiredSize.Width + Gap + side.DesiredSize.Width : available.Width;
+        var room = width - Gap - side.DesiredSize.Width;
+        beside = room >= Math.Min(LeastText, text.DesiredSize.Width);
+        text.Measure(new Windows.Foundation.Size(beside ? room : width, double.PositiveInfinity));
+        return new Windows.Foundation.Size(width, beside ? Math.Max(text.DesiredSize.Height, side.DesiredSize.Height)
+            : text.DesiredSize.Height + Below + side.DesiredSize.Height);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        var (left, right) = (text.DesiredSize, side.DesiredSize);
+        if (beside)
+        {
+            text.Arrange(new Windows.Foundation.Rect(0, (final.Height - left.Height) / 2, Math.Max(0, final.Width - Gap - right.Width), left.Height));
+            side.Arrange(new Windows.Foundation.Rect(final.Width - right.Width, (final.Height - right.Height) / 2, right.Width, right.Height));
+        }
+        else
+        {
+            text.Arrange(new Windows.Foundation.Rect(0, 0, final.Width, left.Height));
+            side.Arrange(new Windows.Foundation.Rect(0, left.Height + Below, Math.Min(right.Width, final.Width), right.Height));
+        }
+        return final;
     }
 }
 

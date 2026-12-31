@@ -175,11 +175,20 @@ final class Updater {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
-    /// 設定裡填的網址優先，沒填就用建置時寫進 Info.plist 的
+    /// 以前在設定裡填過的網址優先，沒填就用建置時寫進 Info.plist 的
     static var feedURLString: String {
         let custom = UserDefaults.standard.string(forKey: urlKey)?.trimmingCharacters(in: .whitespaces) ?? ""
-        if !custom.isEmpty { return custom }
-        return (Bundle.main.object(forInfoDictionaryKey: "ShiyinUpdateURL") as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return custom.isEmpty ? builtInFeed : custom
+    }
+
+    private nonisolated static var builtInFeed: String {
+        (Bundle.main.object(forInfoDictionaryKey: "ShiyinUpdateURL") as? String ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// 存著的網址跟內建的不一樣（R181.10）：設定裡才列出來、可以改回內建的
+    nonisolated static func usesCustomFeed(_ stored: String, builtIn: String = builtInFeed) -> Bool {
+        let custom = stored.trimmingCharacters(in: .whitespaces)
+        return !custom.isEmpty && custom != builtIn
     }
 
     /// 只接受 https；localhost、127.0.0.1 例外，給測試用

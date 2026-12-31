@@ -284,14 +284,14 @@ struct RecordingPanel: View {
     /// 會議中的畫面（R109.1）：截游標所在的螢幕，拾音自己的視窗不會進去
     private var screenshotButton: some View {
         Button("截圖", systemImage: "camera.viewfinder") { model.captureScreen() }
-            .help("截下游標所在的螢幕（⇧⌘S；在其他 app 裡按 \(GlobalHotKey.screenshotDisplay)），整理時會一起參考")
+            .help("截下游標所在的螢幕（⇧⌘S；在其他 app 裡按 \(GlobalHotKey.Key.screenshot.display)），整理時會一起參考")
     }
 
     /// 字幕視窗（R132.7、design §106.4）：開著時圖示填滿、加淡灰底
     private var subtitleButton: some View {
         Button("字幕", systemImage: model.subtitlesVisible ? "captions.bubble.fill" : "captions.bubble") { model.toggleSubtitles() }
             .background(Color.primary.opacity(model.subtitlesVisible ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 6))
-            .help("浮動的字幕視窗，開其他 app、全螢幕時也看得到（\(GlobalHotKey.subtitleDisplay)）")
+            .help("浮動的字幕視窗，開其他 app、全螢幕時也看得到（\(GlobalHotKey.Key.subtitle.display)）")
             .accessibilityValue(model.subtitlesVisible ? MeetingLanguage.ui(zh: "已打開", en: "On") : MeetingLanguage.ui(zh: "已關閉", en: "Off"))
     }
 

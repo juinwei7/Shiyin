@@ -75,19 +75,13 @@ public static class CloudRecordsUi
 
     // MARK: 設定 → 帳號
 
-    /// <summary>左邊一段會換行的說明、右邊一顆按鈕（Ui.Bar 的左欄照內容的寬度：長的不換行、把按鈕擠出去）</summary>
+    /// <summary>左邊一段會換行的說明、右邊一顆按鈕</summary>
     static Grid Note(string text, string action, Action perform)
     {
-        var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var label = Ui.Text(text, 13, color: Ui.Secondary);
         var button = Ui.Button(action, perform);
         label.VerticalAlignment = button.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(button, 1);
-        row.Children.Add(label);
-        row.Children.Add(button);
-        return row;
+        return Ui.TwoColumns(label, button);
     }
 
     /// <summary>帳號頁的「雲端紀錄」一段（帳號可以用雲端紀錄時才有）：開關、狀態、在網頁上看、刪除雲端上的紀錄、說明</summary>
@@ -105,11 +99,16 @@ public static class CloudRecordsUi
         }
         else
         {
-            column.Children.Add(Ui.Toggle(L.T("把會議存到雲端"), cloud.Enabled, on =>
+            column.Children.Add(Ui.Setting(Ui.Toggle(L.T("把會議存到雲端"), cloud.Enabled, on =>
             {
-                if (on) _ = Enable(window, host);
+                if (on) _ = Store();
                 else cloud.Disable();
-            }));
+            })));
+            // 按了取消：什麼都沒變，RefreshCounts 不會通知畫面，開關要自己重畫才會回到關著
+            async Task Store()
+            {
+                if (!await Enable(window, host)) Ui.Guard(() => (window as SettingsWindow)?.Refresh());
+            }
         }
         if (cloud.Enabled)
         {
@@ -162,34 +161,19 @@ public static class CloudRecordsUi
         sheet.Focus = primary;
         await sheet.Show();
         if (all is { } choice) cloud.Enable(choice);
-        else cloud.RefreshCounts();   // 取消：開關回到關著（設定頁跟著重畫）
         return all is not null;
     }
 
     /// <summary>
-    /// 「這台電腦只留最近的錄音」（R152.1、M§127，同 Mac 的 LocalAudioSetting）：開關一列、打開後天數一列、
+    /// 「這台電腦留多久的錄音」（R152.1、R181.6、M§127，同 Mac 的 LocalAudioSetting）：一個選單；
     /// 有錄音只在雲端的會議時一列（場數、省了多少、「全部下載」），底下說明（公司有規定錄音保留幾天時才多一句）
     /// </summary>
     static void AddLocalAudio(AppHost host, StackPanel column)
     {
-        var days = host.Settings.LocalAudioDays;
-        // 天數那一列跟著開關就地出現、收起（整頁重畫會捲回頂端）
-        var label = Ui.Text(L.T("只留最近"), 14);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        var box = Ui.Combo(new (int, string)[] { (7, L.T("7 天")), (30, L.T("30 天")), (90, L.T("90 天")) }, days > 0 ? days : 30,
-            value => ChangeLocalAudio(host, value));
-        box.MinWidth = 140;
-        AutomationProperties.SetName(box, L.T("只留最近"));
-        var daysRow = Ui.Bar(label, null, box);
-        daysRow.Visibility = days > 0 ? Visibility.Visible : Visibility.Collapsed;
-        column.Children.Add(Ui.Toggle(L.T("這台電腦只留最近的錄音"), days > 0, on =>
-        {
-            daysRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            // 打開時從 30 天開始（同 Mac）
-            if (on) box.SelectedIndex = 1;
-            ChangeLocalAudio(host, on ? 30 : 0);
-        }));
-        column.Children.Add(daysRow);
+        var days = Ui.Combo(new (int, string)[] { (0, L.T("全部留著")), (7, L.T("7 天")), (30, L.T("30 天")), (90, L.T("90 天")) }, host.Settings.LocalAudioDays,
+            value => ChangeLocalAudio(host, value), L.T("這台電腦留多久的錄音"));
+        days.MinWidth = 140;
+        column.Children.Add(Ui.Setting(days));
         var offloaded = host.Cloud.OffloadedIds;
         if (offloaded.Count > 0)
         {
@@ -206,7 +190,7 @@ public static class CloudRecordsUi
             12, color: Ui.Secondary));
     }
 
-    /// <summary>打開、改了天數馬上跑一次；關掉不會自動下載回來（要聽時照樣下載，M§127）</summary>
+    /// <summary>選了天數馬上跑一次；改回「全部留著」不會自動下載回來（要聽時照樣下載，M§127）</summary>
     static void ChangeLocalAudio(AppHost host, int days)
     {
         if (days == host.Settings.LocalAudioDays) return;

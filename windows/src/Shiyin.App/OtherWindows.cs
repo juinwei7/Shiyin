@@ -61,7 +61,7 @@ public static class OtherWindows
         models.AutoStart(ModelStore.Model.FastRecognition);
         models.AutoStart(ModelStore.Model.Diarization);
         if (!host.Settings.UseFastTranscriber) models.AutoStart(ModelStore.Transcription(host.Settings.DefaultMeetingLanguage, host.Settings.TranscriptionEngine));
-        if (host.Settings.AutoDetectLanguage) models.AutoStart(ModelStore.Model.LanguageDetection);
+        models.AutoStart(ModelStore.Model.LanguageDetection);
         for (var i = 0; i < titles.Length; i++) progress.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         void Render()
         {
@@ -549,11 +549,11 @@ public static class OtherWindows
             // 人物頁（R85、design-windows §11.22）
             L.T("側欄上方切到「人物」，可以看拾音認識的每個人：一起開過的會議（每場他說了多久）、所有會議紀錄裡他負責的待辦，點了打開那場會議、從那個時間點播放。人物頁的名字下面可以重新命名、把被記成兩個名字的同一個人合併，或移除這個人；側欄的人按右鍵或滑過時右邊的「⋯」也一樣。"),
             // 詞彙表放在側欄（R129.3、M§103，同 Mac 的使用說明）
-            L.T("詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Enter 加入（可以一次貼上好幾個）；點一下選、Ctrl 或 Shift 點選好幾個一起加到群組或刪除，按兩下或 F2 直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。錄「麥克風＋電腦聲音」時，設定的「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。設定的「詞彙表」頁有「打開詞彙表」。"),
+            L.T("詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Enter 加入（可以一次貼上好幾個）；點一下選、Ctrl 或 Shift 點選好幾個一起加到群組或刪除，按兩下或 F2 直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。"),
             L.T("說話者分得太少（人多、吵雜、手機放在桌上遠距收音）時，從「更多 → 重新處理」選「重新辨識說話者…」，告訴拾音大約幾個人。"),
             L.T("說話者分錯了：同一個人被分成兩位，點說話者的名字選「合併到…」；某幾句分錯人，在逐字稿按右鍵選「這句是誰說的」。改錯了，點說話者的名字或按右鍵選「復原」。"),
             // 我的聲音（R80.6、design-windows §11.20）
-            L.T("到「設定 → 說話者 → 我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。"),
+            L.T("到「設定 → 轉錄」的「我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。"),
             // 聲紋不被帶歪（R130、M§104，同 Mac 的使用說明）
             L.T("幫說話者取名時，「用這段聲音認得他」預設是勾的，之後的會議會自動認出他；這位說話者其實混了別人、或收音很差時取消勾選，名字照改、但不記這段聲音。人物頁的「會議」裡，拿來認他的那幾場後面有聲音圖示，按右鍵（或「⋯」）可以「不要用這場的聲音認他」或改回來。"),
             // 分享畫面時藏起拾音的視窗（R77.2、design-windows §11.19）
@@ -561,7 +561,7 @@ public static class OtherWindows
             L.T("開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。"),
             // 匯出的進度（R120、design-windows §11.53）
             L.T("匯出錄音、整場會議封包時，側欄下方看得到完成的百分比，可以中途取消。"),
-            L.T("遇到問題，可以從設定的「檢查與更新」選「回報問題…」，會附上版本和環境（不含會議內容）。")));
+            L.T("遇到問題，可以到「設定 → 一般」選「回報問題…」，會附上版本和環境（不含會議內容）。")));
         // 會議的參考文件（M§39.6、R61.10）
         column.Children.Add(Section(L.T("會議的參考文件"),
             L.T("會議中一起討論的文件（簡報、規格書、報價單、白板照片）可以加進會議：會議標題下迴紋針圖示的選單（還沒有文件時寫「加入文件」）選「加入文件…」，或把 PDF、Word、PowerPoint、圖片拖進視窗。純文字、Markdown 要從「加入文件…」選（拖進來的 txt 會當成逐字稿、md 會當成筆記）。"),

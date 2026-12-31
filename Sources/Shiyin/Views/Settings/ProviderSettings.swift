@@ -179,13 +179,12 @@ struct ProviderSettings: View {
                     }
                 }
             }
-            Toggle("轉錄完成後自動整理成會議紀錄", isOn: $autoSummarize)
-                .disabled(current == .none)
-            // 逐字稿校正（design §17.4）
-            Toggle("轉錄完成後檢查可能聽錯的字", isOn: $correctTranscript)
-                .disabled(current == .none)
-            Text("依詞彙表和上下文找出可能聽錯的字，標在逐字稿裡，你決定要不要改。不會自動改掉原文。")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // 整理和逐字稿校正（design §17.4）一個開關（R181.4）
+            MergedToggle(title: "轉錄完成後自動整理", caption: "整理成會議紀錄，並標出可能聽錯的字。聽錯的字由你決定要不要改。", parts: [
+                .init(name: String(localized: "整理成會議紀錄"), isOn: autoSummarize) { autoSummarize = $0 },
+                .init(name: String(localized: "檢查可能聽錯的字"), isOn: correctTranscript) { correctTranscript = $0 },
+            ])
+            .disabled(current == .none)
             Section {
                 Text(privacyText)
                     .font(.callout)

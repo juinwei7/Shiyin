@@ -4,7 +4,7 @@ import Foundation
 /// 不含任何會議內容（R40.2）。沒有網址、或使用者關掉時，不累計也不送。任何執行緒都能呼叫。
 final class UsageStats: @unchecked Sendable {
     static let shared = UsageStats()
-    /// 設定 → 進階的開關（預設開）
+    /// 設定 → 一般的開關（預設開）
     static let enabledKey = "usageStats"
 
     struct Counters: Codable, Equatable {
