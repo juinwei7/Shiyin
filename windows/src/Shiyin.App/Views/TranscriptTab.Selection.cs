@@ -149,6 +149,10 @@ public sealed partial class TranscriptTab
         SelectionChanged();
     }
 
+    /// <summary>從「是誰說的」選單選的：選單關掉時 WinUI 把焦點還給打開它的按鈕，等它還完再收這一條。
+    /// 先收的話那顆按鈕已經不在了，焦點落到「錄音」，接著按空白鍵就開始錄</summary>
+    void EndAfterMenu() => list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(EndSelection));
+
     ListViewItem? FirstShownRow() =>
         list.ItemsPanelRoot is ItemsStackPanel { FirstVisibleIndex: >= 0 and var first } ? list.ContainerFromIndex(first) as ListViewItem : null;
 
@@ -233,7 +237,10 @@ public sealed partial class TranscriptTab
         switch (key)
         {
             case VirtualKey.Escape when !control: EndSelection(); return true;
-            case VirtualKey.Delete: DeleteSelected(); return true;
+            case VirtualKey.Delete:
+                DeleteSelected();
+                deletedAt = Environment.TickCount64;
+                return true;
             case VirtualKey.C when control: CopySelected(); return true;
             case VirtualKey.A when control:
                 selection.SelectAll(Listed);
@@ -242,6 +249,10 @@ public sealed partial class TranscriptTab
             default: return false;
         }
     }
+
+    long? deletedAt;
+    /// <summary>剛用鍵盤刪掉句子的一秒內：選取結束了，多按的那一下 Delete 會落到側欄、Ctrl+Delete 會把整場會議移到垃圾桶</summary>
+    public bool JustDeleted => deletedAt is long at && Environment.TickCount64 - at < 1000;
 
     // MARK: 從那個字開始播（R183）
 

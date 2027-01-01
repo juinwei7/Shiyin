@@ -1158,12 +1158,14 @@ enum DebugControl {
             // 修飾鍵寫在前面：shift+return、cmd+g、cmd+shift+g（逐字稿搜尋的上一個、下一個，design §85）
             var keyName = Substring(args[1])
             var flags: NSEvent.ModifierFlags = []
+            var held = false   // hold+delete：按住不放時一直來的那種
             while let plus = keyName.firstIndex(of: "+"), plus != keyName.startIndex {
                 switch keyName[..<plus] {
                 case "shift": flags.insert(.shift)
                 case "cmd": flags.insert(.command)
                 case "option": flags.insert(.option)
                 case "ctrl": flags.insert(.control)
+                case "hold": held = true
                 default: break
                 }
                 keyName = keyName[keyName.index(after: plus)...]
@@ -1207,7 +1209,7 @@ enum DebugControl {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                 windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars,
-                                                isARepeat: false, keyCode: code) {
+                                                isARepeat: held && type == .keyDown, keyCode: code) {
                     if equivalent { if type == .keyDown { _ = window.performKeyEquivalent(with: event) } }
                     else if queued { NSApp.postEvent(event, atStart: false) } else if throughApp { NSApp.sendEvent(event) } else { window.sendEvent(event) }
                 }

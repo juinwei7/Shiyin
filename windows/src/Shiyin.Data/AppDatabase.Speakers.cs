@@ -343,17 +343,13 @@ public sealed partial class AppDatabase
 
     /// <summary>改之前先存一份，只留最近一次</summary>
     static void SaveSpeakerUndo(Db db, long meetingId, string label, string? notesBefore = null, string? notesAfter = null,
-                                (long Id, long NewId, string Gap)? split = null, (Segment Segment, List<Correction> Corrections)? deleted = null)
+                                (long Id, long NewId, string Gap)? split = null)
     {
         var snapshot = SpeakerSnapshot(db, meetingId);
         if (notesBefore is not null) snapshot.Add("notesBefore", notesBefore);
         if (notesAfter is not null) snapshot.Add("notesAfter", notesAfter);
         // 拆句（M§46.1）：前半句、後半句的 id，中間去掉的空白
         if (split is { } sp) snapshot.Add("split", new JNode.Obj().Add("id", new JNode.Int(sp.Id)).Add("newId", new JNode.Int(sp.NewId)).Add("gap", sp.Gap));
-        // 刪除一句（M§63）：那一句的整筆資料、它的校正建議，鍵照 Mac 的 Segment、Correction（Codable，沒有值的選填欄位不寫）
-        if (deleted is { } d)
-            snapshot.Add("deleted", new JNode.Obj().Add("segment", SegmentJson(d.Segment))
-                .Add("corrections", new JNode.Arr(d.Corrections.Select(CorrectionJson))));
         WriteSpeakerUndo(db, meetingId, label, snapshot);
     }
 
@@ -593,23 +589,10 @@ public sealed partial class AppDatabase
         db.Execute("UPDATE segments SET seq = seq - 1 WHERE meeting_id = ? AND seq > ?", meetingId, second.Seq);
     }
 
-    /// <summary>刪除一句（R89、M§63）：校正建議跟著刪（ON DELETE CASCADE），後面的 seq 往前補，只剩這句的說話者拿掉；
-    /// 都記在說話者的復原裡（D171）。不是這場的段落回傳 false</summary>
-    public bool DeleteSegment(long meetingId, long id, string label) => Write(db =>
-    {
-        if (db.QueryOne("SELECT * FROM segments WHERE id = ?", id) is not { } row) return false;
-        var segment = ToSegment(row);
-        if (segment.MeetingId != meetingId) return false;
-        var corrections = db.Query("SELECT * FROM corrections WHERE segment_id = ? ORDER BY id", id).Select(ToCorrection).ToList();
-        SaveSpeakerUndo(db, meetingId, label, deleted: (segment, corrections));
-        db.Execute("DELETE FROM search WHERE rowid = ?", id);
-        db.Execute("DELETE FROM segments WHERE id = ?", id);
-        db.Execute("UPDATE segments SET seq = seq - 1 WHERE meeting_id = ? AND seq > ?", meetingId, segment.Seq);
-        RemoveEmptySpeakers(db, meetingId);
-        return true;
-    });
+    /// <summary>刪除一句（R89、M§63）：做法、復原同刪好幾句。不是這場的段落回傳 false</summary>
+    public bool DeleteSegment(long meetingId, long id, string label) => DeleteSegments(meetingId, [id], label) > 0;
 
-    /// <summary>復原刪掉的一句（M§63）：用原本的 id 放回去，後面的 seq 往後移，索引和校正建議加回來。
+    /// <summary>復原刪掉的一句（6.6.3 以前刪的，存的是這一種；M§63）：用原本的 id 放回去，後面的 seq 往後移，索引和校正建議加回來。
     /// Mac 存的快照也讀得懂（數字可能寫成 12 或 12.5）</summary>
     static void RestoreDeleted(Db db, long meetingId, JsonElement deleted)
     {

@@ -181,11 +181,16 @@ extension AppDatabase {
         try pool.read { db in try Correction.filter(Column("meeting_id") == meetingId).order(Column("id")).fetchAll(db) }
     }
 
-    /// 存一次校正的結果：之前還沒處理的建議換成這次的，已接受、已拒絕的保留
-    func saveCorrections(_ meetingId: Int64, _ items: [Correction]) throws {
+    /// 存一次校正的結果：之前還沒處理的建議換成這次的，已接受、已拒絕的保留。
+    /// 檢查的時候使用者刪掉的句子跳過（不然外鍵失敗，一則都存不進去）；回傳存了幾則
+    @discardableResult
+    func saveCorrections(_ meetingId: Int64, _ items: [Correction]) throws -> Int {
         try pool.write { db in
             try db.execute(sql: "DELETE FROM corrections WHERE meeting_id = ? AND status = 'pending'", arguments: [meetingId])
-            for var item in items { try item.insert(db) }
+            let segments = Set(try Int64.fetchAll(db, sql: "SELECT id FROM segments WHERE meeting_id = ?", arguments: [meetingId]))
+            let kept = items.filter { segments.contains($0.segmentId) }
+            for var item in kept { try item.insert(db) }
+            return kept.count
         }
     }
 

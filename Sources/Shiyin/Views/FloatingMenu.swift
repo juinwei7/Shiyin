@@ -451,6 +451,9 @@ final class FloatingMenuState {
             else if let i = highlighted {
                 if case .submenu(let items) = entries[i].kind { setOpenSubmenu(i); subHighlighted = step(nil, 1, in: items) } else { activate(entries[i]) }
             }
+        case 51 where event.modifierFlags.contains(.command):
+            // 漏到選單列會丟掉選著的那一場，不是右鍵的這一場：選單裡有這一項就做這一項
+            if let entry = entries.first(where: { $0.shortcut == "⌘⌫" && $0.enabled }) { activate(entry) }
         default:
             // 選單開著時其他的鍵不能漏到後面的視窗（Delete 會把選到的會議丟進垃圾桶）；⌘ 開頭的照舊（⌘Q、⌘W）
             return !event.modifierFlags.contains(.command)
@@ -786,7 +789,8 @@ private final class RightClickRegistry {
         views.add(view)
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-            guard let self, let window = event.window, !ClickShield.covers(event) else { return event }
+            // 彈窗開著時後面的視窗不收點擊
+            guard let self, let window = event.window, window.attachedSheet == nil, !ClickShield.covers(event) else { return event }
             guard event.type == .rightMouseDown || event.modifierFlags.contains(.control) else { return self.click(event, window) ? nil : event }
             guard let view = self.view(at: event, window), let entries = view.entries else { return event }
             FloatingMenuController.shared.show(from: event, in: window, entries)
@@ -805,8 +809,10 @@ private final class RightClickRegistry {
     private func click(_ event: NSEvent, _ window: NSWindow) -> Bool {
         guard NSApp.takesClicks, !FloatingMenuController.shared.isOpen, let view = view(at: event, window, where: { $0.click != nil }), let click = view.click else { return false }
         let x = view.convert(event.locationInWindow, from: nil).x
-        return click(RowClick(flags: event.modifierFlags.intersection([.command, .shift, .option, .control]),
-                              fromLeft: x, fromRight: view.bounds.width - x, window: window))
+        guard click(RowClick(flags: event.modifierFlags.intersection([.command, .shift, .option, .control]),
+                             fromLeft: x, fromRight: view.bounds.width - x, window: window)) else { return false }
+        window.comeForward()
+        return true
     }
 }
 

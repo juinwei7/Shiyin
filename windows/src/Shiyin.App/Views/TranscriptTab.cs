@@ -384,9 +384,13 @@ public sealed partial class TranscriptTab
         if (d.Segments.Count == 0)
         {
             list.ItemsSource = null;
-            var empty = Ui.Column(12, Ui.Text(Busy ? L.T("轉錄完成後，逐字稿會出現在這裡。") : L.T("沒有逐字稿。"), color: Ui.Secondary));
+            var buttons = Ui.Row(8);
+            // 整份刪掉了：句子、說話者的選單都沒了，復原放在這裡（R182.5）
+            if (d.SpeakerUndoLabel is { } undo && !Busy && d.Meeting.DeletedAt is null)
+                buttons.Children.Add(Reuse.Same(Ui.Button(L.F("復原：%@", undo), () => host.Controller.UndoSpeakerEdit(d.Meeting.Id!.Value)), "transcript.undo"));
             if (host.Controller.OffersTranscription(d))
-                empty.Children.Add(Reuse.Same(Ui.Button(L.T("開始轉錄"), () => _ = window.RequestRetranscribe(d.Meeting.Id!.Value)), "transcript.transcribe"));
+                buttons.Children.Add(Reuse.Same(Ui.Button(L.T("開始轉錄"), () => _ = window.RequestRetranscribe(d.Meeting.Id!.Value)), "transcript.transcribe"));
+            var empty = Ui.Column(12, Ui.Text(Busy ? L.T("轉錄完成後，逐字稿會出現在這裡。") : L.T("沒有逐字稿。"), color: Ui.Secondary), buttons);
             list.Header = new Border { Padding = new Thickness(22), Child = empty };
             KeepSelection();
             return;
@@ -863,7 +867,7 @@ public sealed partial class TranscriptTab
         void Reassign(int? to)
         {
             // 改的是選起來的那幾句：做完就結束選取（不能改的時候留著）
-            if (host.Controller.ReassignSegments(meeting, ids, to) && selection.Ids.SetEquals(ids)) EndSelection();
+            if (host.Controller.ReassignSegments(meeting, ids, to) && selection.Ids.SetEquals(ids)) EndAfterMenu();
         }
         foreach (var idx in detail.Speakers.Keys.Order().Where(k => k != current)) yield return Ui.Item(detail.SpeakerName(idx) ?? "", () => Reassign(idx));
         yield return new MenuFlyoutSeparator();

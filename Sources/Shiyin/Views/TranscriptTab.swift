@@ -196,7 +196,13 @@ struct TranscriptTab: View {
             if detail.segments.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(model.detailStatus?.isActive == true ? "轉錄完成後，逐字稿會出現在這裡。" : "沒有逐字稿。").foregroundStyle(.secondary)
-                    if model.offersTranscription { Button("開始轉錄") { model.retranscribe() } }
+                    HStack {
+                        // 整份刪掉了：句子、說話者的選單都沒了，復原放在這裡（R182.5）
+                        if let label = detail.speakerUndoLabel, model.detailStatus?.isActive != true, detail.meeting.deletedAt == nil {
+                            Button("復原：\(label)") { model.undoSpeakerEdit() }
+                        }
+                        if model.offersTranscription { Button("開始轉錄") { model.retranscribe() } }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 32)
@@ -277,20 +283,22 @@ struct TranscriptTab: View {
                     }
                     .overlay(alignment: .bottomTrailing) {
                         if followPaused && model.player.isPlaying {
-                            Button("回到播放位置", systemImage: "scope") {
+                            ReturnToPlayback(picker: picker) {
                                 visibleRows.follow.returned()
                                 updateFollowPaused()
                                 visibleRows.autoScrolledAt = .now
                                 if let id = playing.id { proxy.scrollTo(id, anchor: .center) }
                             }
-                            .padding(12)
                         }
                     }
                     .overlay(alignment: .bottom) { selectionBar }
                     #if DEBUG
                     .onAppear { SentencePicker.debugCurrent = picker }
                     #endif
-                    .onChange(of: listedKey) { _, _ in picker.selection.keep(only: Set(visibleSegments.compactMap(\.id))) }
+                    // initial：清單不在畫面上時（還沒有精簡版的說明）換的，回來再看一次
+                    .onChange(of: listedKey, initial: true) { _, _ in
+                        if picker.selection.isOn { picker.selection.keep(only: Set(visibleSegments.compactMap(\.id))) }
+                    }
                     .onChange(of: model.player.isPlaying) { _, _ in syncFollowPaused() }
                     .onChange(of: matchJump) { _, _ in
                         if let currentMatch { proxy.scrollTo(currentMatch, anchor: .center) }
@@ -913,7 +921,7 @@ struct TranscriptTab: View {
     private var listedKey: ListedKey { ListedKey(speaker: speakerFilter, clean: cleanMode ? detail.cleanLines : nil, segments: detail.segments) }
 
     private var selectionBar: some View {
-        SelectionBar(picker: picker, hasSpeakers: !detail.speakers.isEmpty, listed: { visibleSegments.compactMap(\.id) },
+        SelectionBar(picker: picker, meetingId: detail.meeting.id ?? 0, hasSpeakers: !detail.speakers.isEmpty, listed: { visibleSegments.compactMap(\.id) },
                      copy: copySelected, speakers: { selectedSpeakerChoices() }, delete: deleteSelected)
     }
 

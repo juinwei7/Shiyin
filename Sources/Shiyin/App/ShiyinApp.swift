@@ -187,6 +187,7 @@ struct AppCommands: Commands {
                 }
                 // 移到垃圾桶不確認了（R160.3）：按鍵來自彈窗（編輯會議、匯出…）、設定這類別的視窗時不動背後那場
                 if NSApp.currentEvent?.type == .keyDown, NSApp.keyWindow !== AppDialog.mainWindow { return }
+                if DeleteKey.isExtra { return }
                 model.openMainWindow?()
                 model.requestDelete()
             }

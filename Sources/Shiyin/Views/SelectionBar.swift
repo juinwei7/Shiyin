@@ -15,6 +15,7 @@ final class SentencePicker {
 struct SelectionBar: View {
     @Environment(AppModel.self) private var model
     let picker: SentencePicker
+    let meetingId: Int64
     /// 沒有辨識說話者的會議不放「是誰說的」
     let hasSpeakers: Bool
     /// ⌘A：畫面上列出來的全部
@@ -66,6 +67,8 @@ struct SelectionBar: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("選取的句子"))
             .padding(.bottom, 14)
+            // 選到一半：別台的版本先不套用，不然句子換掉、選好的都不見
+            .holdsCloudUpdates(meetingId, while: true)
             .onAppear { model.noticeLift = Self.lift }
             .onDisappear { model.noticeLift = 0 }
         }
@@ -77,6 +80,20 @@ struct SelectionBar: View {
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             copied = false
+        }
+    }
+}
+
+/// 「回到播放位置」：選取中不出現（這時不跟著播放捲，一捲就會點到別句）
+struct ReturnToPlayback: View {
+    let picker: SentencePicker
+    let action: () -> Void
+
+    var body: some View {
+        if !picker.selection.isOn {
+            Button("回到播放位置", systemImage: "scope", action: action)
+                .background(NotInSnapshot { ClickShield() })
+                .padding(12)
         }
     }
 }
@@ -146,7 +163,9 @@ private struct SelectionKeys: NSViewRepresentable {
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             switch (event.keyCode, flags) {
             case (53, []): keys.end()
-            case (51, []), (51, .command), (117, []): keys.delete()
+            case (51, []), (51, .command), (117, []):
+                keys.delete()
+                DeleteKey.deletedSentences = .now
             default:
                 guard flags == .command else { return false }
                 switch event.characters?.lowercased() {   // 按著 ⌘ 的字元：注音、Dvorak 的鍵盤也是 c、a
@@ -157,6 +176,18 @@ private struct SelectionKeys: NSViewRepresentable {
             }
             return true
         }
+    }
+}
+
+/// 會把會議移到垃圾桶的 Delete、⌘⌫：按住不放的不算（移走一場會接著選下一場，一直移下去）；剛用鍵盤刪掉句子的一秒內也不算
+/// （選取結束了，多按的那一下會落到側欄、選單列）
+@MainActor
+enum DeleteKey {
+    static var deletedSentences = Date.distantPast
+
+    static var isExtra: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat || Date.now.timeIntervalSince(deletedSentences) < 1
     }
 }
 

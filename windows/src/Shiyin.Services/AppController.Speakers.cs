@@ -30,7 +30,8 @@ public sealed partial class AppController
         Perform(id, () =>
         {
             deleted = Db.DeleteSegment(id, segmentId, L.F("刪除一句「%@」", preview));
-            if (deleted) Notice?.Invoke(L.T("已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。"));
+            // 刪光了：「復原」就在畫面上，沒有句子可以按右鍵
+            if (deleted && detail.Segments.Count != 1) Notice?.Invoke(L.T("已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。"));
         });
         return deleted;
     }
@@ -45,7 +46,7 @@ public sealed partial class AppController
         Perform(id, () =>
         {
             deleted = Db.DeleteSegments(id, ids, L.F("刪除 %lld 句", ids.Count));
-            if (deleted > 0) Notice?.Invoke(L.F("已刪除 %lld 句。要復原的話，在逐字稿按右鍵選「復原」。", deleted));
+            if (deleted > 0 && detail.Segments.Count != deleted) Notice?.Invoke(L.F("已刪除 %lld 句。要復原的話，在逐字稿按右鍵選「復原」。", deleted));
         });
         return deleted > 0;
     }

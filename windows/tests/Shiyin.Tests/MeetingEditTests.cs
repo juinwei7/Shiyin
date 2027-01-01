@@ -1065,9 +1065,9 @@ public sealed partial class MeetingEditTests : IDisposable
         Assert.Equal([1], db.Speakers(id).Select(s => s.Idx));
         Assert.Equal("刪除一句「第三句是很長的一句話，超…」", db.SpeakerUndoLabel(id));
 
-        // 快照的 deleted 照 Mac 的鍵（Codable 的屬性名稱；沒有值的選填欄位不寫）
+        // 快照照 Mac 的鍵（Codable 的屬性名稱；沒有值的選填欄位不寫）
         var json = (string)db.Read(d => d.Scalar("SELECT snapshot FROM speaker_undo WHERE meeting_id = ?", id))!;
-        var deleted = JsonDocument.Parse(json).RootElement.GetProperty("deleted");
+        var deleted = JsonDocument.Parse(json).RootElement.GetProperty("deletedMany").GetProperty("lines")[0];
         Assert.Equal(["id", "meetingId", "seq", "start", "end", "text", "lowConfidence", "speaker", "kind", "channel", "speakerManual"],
             deleted.GetProperty("segment").EnumerateObject().Select(p => p.Name));
         Assert.Equal(12.75, deleted.GetProperty("segment").GetProperty("end").GetDouble());
@@ -1090,6 +1090,18 @@ public sealed partial class MeetingEditTests : IDisposable
         controller.DeleteSegment(plain, db.Segments(plain)[0].Id!.Value);
         Assert.Equal("垃圾桶裡的會議要先還原才能操作", notices[^1]);
         Assert.Single(db.Segments(plain));
+        db.SetTrashed(plain, false);
+
+        // 刪光了：「復原」在畫面上，不提示去按右鍵；復原得回來
+        var (told, whole) = (notices.Count, Dump());
+        Assert.True(controller.DeleteSegment(plain, db.Segments(plain)[0].Id!.Value));
+        Assert.True(controller.DeleteSegments(id, [.. db.Segments(id).Select(s => s.Id!.Value)]));
+        Assert.Equal(told, notices.Count);
+        Assert.Empty(db.Segments(id));
+        Assert.Equal("刪除 4 句", MeetingDetail.Load(db, id)!.SpeakerUndoLabel);
+        controller.UndoSpeakerEdit(id);
+        controller.UndoSpeakerEdit(plain);
+        Assert.Equal(whole, Dump());
     }
 
     /// <summary>
@@ -1127,6 +1139,39 @@ public sealed partial class MeetingEditTests : IDisposable
             correction.Status, correction.CreatedAt));
         Assert.Equal(["說話者 1", "小陳"], db.Speakers(id).Select(s => s.Name));
         Assert.Contains(db.Search("有斜線"), h => h.Kind == SearchKind.Segment && h.Ref == 3);
+    }
+
+    /// <summary>只刪一句：精簡版、只說這一句的人的聲紋和人物也記在復原裡（R182.5，同 Mac 的 testDeleteOneSentenceAndUndo）</summary>
+    [Fact]
+    public void DeleteOneSentenceAndUndo()
+    {
+        var id = SeedSpeakerDeleteMeeting();
+        db.RenameSpeaker(id, 3, "小華");
+        db.LearnVoiceprint(id, 3, "小華");
+        var target = db.Segments(id)[5].Id!.Value;
+        db.SaveCleanLines(id, new Dictionary<long, string> { [target] = "好" });
+        db.SaveCorrections(id, [new Correction { MeetingId = id, SegmentId = target, Original = "好的", Suggestion = "好啊", Reason = "用字" }]);
+        var before = SpeakerDeleteDump();
+        Assert.True(db.DeleteSegment(id, target, "刪除一句「好的」"));
+        Assert.Equal(Enumerable.Range(0, 7), db.Segments(id).Select(s => s.Seq));
+        Assert.Equal([1, 2], db.Speakers(id).Select(s => s.Idx));
+        Assert.Empty(db.CleanLines(id));
+        Assert.False(db.DeleteSegment(id, target, "再刪一次"));
+        Assert.Equal("刪除一句「好的」", db.SpeakerUndoLabel(id));
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal(before, SpeakerDeleteDump());
+    }
+
+    /// <summary>「檢查可能聽錯的字」跑到一半刪了句子：那一句的建議跳過，其他的照樣存（同 Mac）</summary>
+    [Fact]
+    public void CorrectionsSkipSentencesDeletedMeanwhile()
+    {
+        var id = SeedSpeakerDeleteMeeting();
+        var segments = db.Segments(id);
+        var found = new[] { 3, 2, 0 }.Select(i => new Correction { MeetingId = id, SegmentId = segments[i].Id!.Value, Original = $"原{i}", Suggestion = "改", Reason = "" }).ToList();
+        db.DeleteSegments(id, [segments[3].Id!.Value, segments[4].Id!.Value], "刪除 2 句");
+        Assert.Equal(2, db.SaveCorrections(id, found));
+        Assert.Equal(["原2", "原0"], db.Corrections(id).Select(c => c.Original));
     }
 
     // MARK: 刪除一位說話者的所有句子（R171、M§144、D279）

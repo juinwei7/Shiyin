@@ -38,7 +38,8 @@ extension AppModel {
         var deleted = false
         perform(.detail([.speakers, .segments, .corrections])) {
             deleted = try db.deleteSegment(id, id: segmentId, label: String(localized: "刪除一句「\(preview)」"))
-            if deleted { noticeMessage = String(localized: "已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。") }
+            // 刪光了：「復原」就在畫面上，沒有句子可以按右鍵
+            if deleted, detail?.segments.count != 1 { noticeMessage = String(localized: "已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。") }
         }
         return deleted
     }
@@ -55,7 +56,7 @@ extension AppModel {
         var deleted = 0
         perform(.detail([.speakers, .segments, .corrections])) {
             deleted = try db.deleteSegments(id, ids: ids, label: String(localized: "刪除 \(ids.count) 句"))
-            if deleted > 0 { noticeMessage = String(localized: "已刪除 \(deleted) 句。要復原的話，在逐字稿按右鍵選「復原」。") }
+            if deleted > 0, detail?.segments.count != deleted { noticeMessage = String(localized: "已刪除 \(deleted) 句。要復原的話，在逐字稿按右鍵選「復原」。") }
         }
         return deleted > 0
     }

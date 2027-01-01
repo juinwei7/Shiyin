@@ -506,6 +506,7 @@ extension AppModel {
 
     /// Delete：刪除或移除（都先確認）
     func sidebarDelete() {
+        if DeleteKey.isExtra { return }
         if sidebarMode == .glossary && !showTrash { return }
         if sidebarMode == .people && !showTrash {
             if let id = selectedPerson { confirmRemovePerson = id }

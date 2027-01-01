@@ -79,8 +79,8 @@ extension JobRunner {
                     Correction(meetingId: job.meetingId, segmentId: $0, original: s.original, suggestion: script(s.suggestion), reason: script(s.reason))
                 }
             }
-            try db.saveCorrections(job.meetingId, corrections)
-            onCorrected?(job.meetingId, .success(corrections.count))
+            let saved = try db.saveCorrections(job.meetingId, corrections)
+            onCorrected?(job.meetingId, .success(saved))
         } catch {
             log.error("transcript correction failed: \(error.logSummary, privacy: .public)")
             // 輔助工作不發通知，但正在看這場時要說（GitHub #60：失敗了畫面上什麼都沒有，「沒有反應」）

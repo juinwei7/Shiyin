@@ -996,8 +996,8 @@ public sealed partial class JobRunner
                 MeetingId = job.MeetingId, SegmentId = segments[s.Segment].Id!.Value, Original = s.Original,
                 Suggestion = settings.Script(s.Suggestion, language), Reason = settings.Script(s.Reason, language),
             }).ToList();
-            db.SaveCorrections(job.MeetingId, corrections);
-            Corrected?.Invoke(job.MeetingId, corrections.Count, null);
+            var saved = db.SaveCorrections(job.MeetingId, corrections);
+            Corrected?.Invoke(job.MeetingId, saved, null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

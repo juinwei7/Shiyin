@@ -41,7 +41,7 @@ private struct TextClicksModifier: ViewModifier {
                 if let question {
                     content.hidden().accessibilityHidden(true)
                         .onPreferenceChange(Text.LayoutKey.self) { layouts in
-                            let at = layouts.first?.layout.character(at: question.point)
+                            let at = layouts.first?.layout.character(at: question.point, in: text)
                             DispatchQueue.main.async {
                                 guard self.question === question else { return }
                                 self.question = nil
@@ -55,22 +55,37 @@ private struct TextClicksModifier: ViewModifier {
     }
 }
 
-private extension Text.Layout {
-    /// 這一點是第幾個字（UTF-16 的位置）；在字的右邊、下面的空白是 nil
-    func character(at point: CGPoint) -> Int? {
-        guard let first = first?.first?.characterIndices.first else { return nil }
+extension Text.Layout {
+    /// 這一點是第幾個字（UTF-16 的位置）；在字的右邊、下面的空白是 nil。text 是排的那一段文字
+    func character(at point: CGPoint, in text: String) -> Int? {
+        guard let first = lazy.compactMap({ $0.first?.characterIndices.first }).first else { return nil }
         // 行和行中間的空隙算比較近的那一行
         func distance(_ rect: CGRect) -> CGFloat { Swift.max(rect.minY - point.y, point.y - rect.maxY, 0) }
-        guard let line = self.min(by: { distance($0.typographicBounds.rect) < distance($1.typographicBounds.rect) }) else { return nil }
+        guard let (n, line) = enumerated().min(by: { distance($0.element.typographicBounds.rect) < distance($1.element.typographicBounds.rect) }) else { return nil }
         let rect = line.typographicBounds.rect
         guard distance(rect) <= rect.height / 2, point.x >= rect.minX - 2, point.x <= rect.maxX + 2 else { return nil }
+        // 字的位置每一段（換行分開的）從 0 重算：這一行是第幾段，就加上那一段在文字裡的開頭。一段的第一行從 0 開始，空的一段是沒有字的一行
+        let paragraph = prefix(n + 1).count { line in line.first?.characterIndices.first.map { first.distance(to: $0) == 0 } ?? true } - 1
+        let starts = Self.paragraphStarts(text)
+        guard starts.indices.contains(paragraph) else { return nil }
         for run in line {
             for glyph in run {
                 let box = glyph.typographicBounds.rect
-                if point.x < box.maxX, let index = glyph.characterIndices.first { return first.distance(to: index) }
+                if point.x < box.maxX, let index = glyph.characterIndices.first { return starts[paragraph] + first.distance(to: index) }
             }
         }
-        return line.last?.last?.characterIndices.first.map { first.distance(to: $0) }
+        return line.last?.last?.characterIndices.first.map { starts[paragraph] + first.distance(to: $0) }
+    }
+
+    /// 每一段從第幾個字開始（UTF-16）。最後是換行時，後面還有空的一段
+    private static func paragraphStarts(_ text: String) -> [Int] {
+        let text = text as NSString
+        var starts = [0], end = 0, contentsEnd = 0
+        while end < text.length {
+            text.getParagraphStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: end, length: 0))
+            if contentsEnd < end { starts.append(end) }
+        }
+        return starts
     }
 }
 
@@ -108,9 +123,11 @@ final class TextClickRegistry {
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             guard let self, flags == .option || (flags.isEmpty && event.clickCount == 2), !FloatingMenuController.shared.isOpen else { return event }
             // ⌥ 點別的 app 後面的視窗是「切過來、藏起原本的」，不是要播
-            guard flags.isEmpty || NSApp.takesClicks, !ClickShield.covers(event), let clicks = self.view(at: event)?.clicks else { return event }
+            guard flags.isEmpty || NSApp.takesClicks, event.window?.attachedSheet == nil, !ClickShield.covers(event),
+                  let clicks = self.view(at: event)?.clicks else { return event }
             guard flags.isEmpty else {
                 self.word(at: event)?(clicks.option)
+                event.window?.comeForward()
                 return nil
             }
             return clicks.double() ? nil : event
@@ -130,6 +147,13 @@ final class TextClickRegistry {
             view.window === window && !view.isHiddenOrHasHiddenAncestor
                 && view.showsPoint(view.convert(event.locationInWindow, from: nil))   // 捲出去的列不算（同 RightClickRegistry）
         }
+    }
+}
+
+extension NSWindow {
+    /// 點擊被事件監看用掉時，系統不會把後面的視窗（設定開在前面）叫上來：自己叫
+    func comeForward() {
+        if NSApp.isActive, !isKeyWindow { makeKeyAndOrderFront(nil) }
     }
 }
 

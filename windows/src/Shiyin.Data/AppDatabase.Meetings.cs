@@ -424,16 +424,20 @@ public sealed partial class AppDatabase
     public List<Correction> Corrections(long meetingId) =>
         Read(db => db.Query("SELECT * FROM corrections WHERE meeting_id = ? ORDER BY id", meetingId).Select(ToCorrection).ToList());
 
-    /// <summary>存一次校正的結果：之前還沒處理的建議換成這次的，已接受、已拒絕的保留</summary>
-    public void SaveCorrections(long meetingId, IReadOnlyList<Correction> items) => Write(db =>
+    /// <summary>存一次校正的結果：之前還沒處理的建議換成這次的，已接受、已拒絕的保留。
+    /// 檢查的時候使用者刪掉的句子跳過（不然外鍵失敗，一則都存不進去）；回傳存了幾則</summary>
+    public int SaveCorrections(long meetingId, IReadOnlyList<Correction> items) => Write(db =>
     {
         db.Execute("DELETE FROM corrections WHERE meeting_id = ? AND status = 'pending'", meetingId);
-        foreach (var c in items)
+        var segments = db.Query("SELECT id FROM segments WHERE meeting_id = ?", meetingId).Select(r => r.Long("id")).ToHashSet();
+        var kept = items.Where(c => segments.Contains(c.SegmentId)).ToList();
+        foreach (var c in kept)
         {
             db.Execute("INSERT INTO corrections (meeting_id, segment_id, original, suggestion, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 c.MeetingId, c.SegmentId, c.Original, c.Suggestion, c.Reason, c.Status, c.CreatedAt);
             c.Id = db.LastInsertRowId;
         }
+        return kept.Count;
     });
 
     /// <summary>接受：改段落文字（含搜尋索引）。段落之後被改過、找不到原文時回傳 false</summary>

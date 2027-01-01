@@ -145,6 +145,60 @@ final class SpeakerDeleteTests: ShiyinTestCase {
         XCTAssertEqual(try db.segments(id).map(\.seq), [0, 1, 2, 3, 4])
     }
 
+    /// 只刪一句：精簡版、只說這一句的人的聲紋和人物也記在復原裡（R182.5）
+    func testDeleteOneSentenceAndUndo() throws {
+        let db = try makeDatabase()
+        let id = try makeMeeting(db)
+        try db.renameSpeaker(id, idx: 3, name: "小華")
+        try db.learnVoiceprint(id, idx: 3, name: "小華")
+        let target = try db.segments(id)[5]
+        try db.saveCleanLines(id, [target.id!: "好"])
+        try db.saveCorrections(id, [Correction(meetingId: id, segmentId: target.id!, original: "好的", suggestion: "好啊", reason: "用字")])
+        let before = try dump(db)
+
+        XCTAssertTrue(try db.deleteSegment(id, id: target.id!, label: "刪除一句「好的」"))
+        XCTAssertEqual(try db.segments(id).map(\.text), ["大家好", "今天天氣晴", "我們開始", "插播一則廣告", "廣告後回來", "（雜音）", "散會"])
+        XCTAssertEqual(try db.segments(id).map(\.seq), Array(0..<7))
+        XCTAssertEqual(try db.speakers(id).map(\.idx), [1, 2])
+        XCTAssertTrue(try db.cleanLines(id).isEmpty)
+        XCTAssertFalse(try db.deleteSegment(id, id: target.id!, label: "再刪一次"), "已經不在了")
+        XCTAssertEqual(try db.speakerUndoLabel(id), "刪除一句「好的」")
+
+        XCTAssertTrue(try db.undoSpeakerEdit(id))
+        XCTAssertEqual(try dump(db), before)
+    }
+
+    /// 6.6.3 以前刪一句存的快照（deleted，只有那一句和校正建議）照樣復原得了
+    func testUndoesAnOldSingleDeletion() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        try db.saveTranscript(id, segments: ["第一句", "第二句"].enumerated().map { i, text in
+            Segment(meetingId: id, seq: i, start: Double(i * 5), end: Double(i * 5 + 5), text: text, lowConfidence: false, speaker: 1)
+        }, duration: 15, speakerCount: 1, voices: [1: voice(0)])
+        let old = #"""
+        {"segments":[{"id":1,"speaker":1,"manual":false},{"id":2,"speaker":1,"manual":false},{"id":9,"speaker":2,"manual":true}],"speakers":[{"idx":1,"name":"說話者 1","nameSource":"default","speechSeconds":10,"audioSource":"mix","learnVoice":true},{"idx":2,"name":"小陳","nameSource":"manual","speechSeconds":3,"audioSource":"mic","learnVoice":true}],"deleted":{"segment":{"id":9,"meetingId":1,"seq":1,"start":5,"end":7.5,"text":"中間那句","lowConfidence":true,"speaker":2,"kind":"final","speakerManual":true},"corrections":[{"id":7,"meetingId":1,"segmentId":9,"original":"中間","suggestion":"中間的","reason":"用字","status":"pending","createdAt":"2026-12-22T00:00:00Z"}]}}
+        """#
+        try db.pool.write { d in
+            try d.execute(sql: "INSERT INTO speaker_undo (meeting_id, snapshot, label, created_at) VALUES (?, ?, '刪除一句', ?)", arguments: [id, old, Clock.now()])
+        }
+        XCTAssertTrue(try db.undoSpeakerEdit(id))
+        XCTAssertEqual(try db.segments(id).map(\.text), ["第一句", "中間那句", "第二句"])
+        XCTAssertEqual(try db.segments(id).map(\.seq), [0, 1, 2])
+        XCTAssertEqual(try db.speakers(id).map(\.name), ["說話者 1", "小陳"])
+        XCTAssertEqual(try db.corrections(id).map(\.segmentId), [9])
+    }
+
+    /// 「檢查可能聽錯的字」跑到一半刪了句子：那一句的建議跳過，其他的照樣存
+    func testCorrectionsSkipSentencesDeletedMeanwhile() throws {
+        let db = try makeDatabase()
+        let id = try makeMeeting(db)
+        let segments = try db.segments(id)
+        let found = [3, 2, 0].map { Correction(meetingId: id, segmentId: segments[$0].id!, original: "原\($0)", suggestion: "改", reason: "") }
+        try db.deleteSegments(id, ids: [segments[3].id!, segments[4].id!], label: "刪除 2 句")
+        XCTAssertEqual(try db.saveCorrections(id, found), 2)
+        XCTAssertEqual(try db.corrections(id).map(\.original), ["原2", "原0"])
+    }
+
     /// Windows 存的快照（同一個情境，Windows 的 MeetingEditTests.SeedSpeakerDeleteMeeting 產生）：內容跟 Mac 存的一樣，Mac 也復原得了
     /// （反過來 Windows 的 SpeakerDeleteSnapshotMatchesMac 拿 Mac 存的復原）
     func testSnapshotMatchesWindowsAndUndoesIt() throws {

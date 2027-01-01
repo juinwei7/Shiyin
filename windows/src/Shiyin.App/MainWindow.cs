@@ -511,8 +511,11 @@ public sealed partial class MainWindow : Window
         // 游標在輸入框、焦點在側欄時照舊給它們；選單、對話框開著時按鍵不會到這裡
         root.PreviewKeyDown += (_, e) =>
         {
-            if (detailView.Transcript.Selecting && FocusManager.GetFocusedElement(root.XamlRoot) is DependencyObject focused
-                && focused is not (TextBox or PasswordBox or RichEditBox) && Reuse.IsInside(detailHost, focused) && detailView.Transcript.HandleKey(e.Key)) e.Handled = true;
+            if (FocusManager.GetFocusedElement(root.XamlRoot) is not DependencyObject focused || focused is TextBox or PasswordBox or RichEditBox) return;
+            var transcript = detailView.Transcript;
+            if (transcript.Selecting && Reuse.IsInside(detailHost, focused) && transcript.HandleKey(e.Key)) e.Handled = true;
+            // 按住不放的 Delete 不算：移走一場會接著選下一場，一直移下去
+            else if (e.Key == VirtualKey.Delete && (e.KeyStatus.WasKeyDown || transcript.JustDeleted)) e.Handled = true;
         };
         // 會議內容的文字大小（R59.1）：Ctrl+=（加號那顆，按不按 Shift 都算）、數字鍵盤的 +；Ctrl+-；Ctrl+0。
         // 不用 KeyboardAccelerator：游標在輸入框（搜尋框、筆記）時，TextBox 會把 Ctrl+- 當成「插入選擇性連字號」吃掉，
