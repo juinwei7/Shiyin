@@ -1351,6 +1351,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - `insession.sh`：把標準輸入的 PowerShell 放到桌面跑，例如 `ps/start-app.ps1` 在桌面開 DEBUG 版（資料在 `C:\ShiyinTest`）。
 - `uia.sh <動作> <視窗> <名稱>`（`ps/uia.ps1`，Windows 內建的 UIAutomationClient）：`windows`、`dump`、`click`（Invoke／Toggle／選取／展開）、`open`（會打開選單的按鈕，交給另一個程序按，不然會等到選單關掉）、`menu`、`choose`（下拉選單）、`set`（輸入框）、`close`、`menukeys`（真的滑鼠打開右鍵或「⋯」的選單、同一個程序接著按鍵，§11.38）。同名的元件能按的排前面，`名稱#2` 指定第幾個。拖曳用 `drag`（真的滑鼠，也能從檔案總管拖檔案進來，§11.36）、`dragat`（元件裡橫著拖，§11.40），雙擊用 `dclick`（真的滑鼠，就地編輯紀錄、待辦，§11.22），鍵盤焦點用 `focus`、`focused`，RangeValue 用 `range`。SplitButton 的箭頭、DropDownButton、子選單用 `ps/expand.ps1 <視窗> <名稱> [項目] [子選單的項目或 ?]`（ExpandCollapsePattern；`uia.ps1` 的 `click`、`menu` 用 Invoke，會按到 SplitButton 主要的動作），放在 `insession.sh` 裡跑。
+- `real.sh <腳本.ps1> [秒]`：腳本前面先帶上 `ps/real.ps1`，裡面是真的滑鼠、按鍵（含按住不放）、觸控和讀 state 的函式。UI Automation 的 Invoke 直接叫元件動作，不經過焦點、捕捉、加速鍵；選取、按鍵、捲動要用這個才驗得到。
 - `shot.sh <檔案>`：在 Mac 上用 `screencapture -l` 截 UTM 的視窗（整個虛擬機的畫面）。
 - UI Automation 做不到時（開著選單、存檔對話框時 UI Automation 會卡住）：用 UTM 的 AppleScript `input scan code` 送按鍵，只會送進虛擬機，不會到 Mac 前景的 app。
 - 系統的視窗（SmartScreen、系統匣）不屬於拾音：直接從桌面的根元件找（例如系統匣在 `Shell_TrayWnd`，隱藏的圖示先按「顯示隱藏的圖示」）。
@@ -2015,4 +2016,4 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **介面**：設定頁（「沒有安裝」、狀態那一列、登入按鈕、「選擇」、隱私說明）、引導的「其他」（裝了才有）、失敗橫幅的登入按鈕同 Mac。「這台 Mac」換成「這台電腦」的三條在 `Windows.xcstrings`。
 - **DEBUG**：`--set debugNoCli=YES` 也當成沒有 grok；`state` 的 `tools.grok`、`summarizer` 的 `loggedIn.grok`；`loginrefresh` 也查 grok。
 - **測試**：`GrokCliTests`（參數、環境變數跟 Mac 的原始碼比對、結果和代號的讀法、假的 grok 走一遍）、`ServicesTests.GrokIsACliLikeTheOthers`。
-- **驗證**（2027-01-01，虛擬機，官方的 grok 1.0.122 ARM64 版接本機的假伺服器，沒有連 xAI）：登入狀態、模型清單、測試、整理、提問；額度（429）、登入還在但一直換不到憑證（401）、預設模型不能用（404）、模型名稱不對、沒登入的說明；有中文和空格、超過 260 字的資料夾一樣讀得到代號；暫存刪得掉、沒有留下程序、沒有跳出黑色視窗、`%USERPROFILE%\.grok` 沒有變；設定頁的已登入、沒登入（按鈕開終端機跑 `grok login`）、沒安裝。還沒用真的帳號整理過。
+- **驗證**（2027-01-01，虛擬機，官方的 grok 1.0.122 ARM64 版接本機的假伺服器，沒有連 xAI）：登入狀態、模型清單、測試、整理、提問；額度（429）、登入還在但一直換不到憑證（401）、預設模型不能用（404）、模型名稱不對、沒登入的說明；有中文和空格、超過 260 字的資料夾一樣讀得到代號；暫存刪得掉、沒有留下程序、沒有跳出黑色視窗、`%USERPROFILE%\.grok` 沒有變；放滿外掛、hook、MCP、`.agents` 的假使用者資料夾，什麼都沒載入、沒執行（`config.toml` 的 `~` 在 Windows 也展得開）；設定頁的已登入、沒登入（按鈕開終端機跑 `grok login`）、沒安裝。還沒用真的帳號整理過。

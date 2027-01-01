@@ -4,6 +4,8 @@ import Foundation
 struct CLIAttemptFailure: Error {
     /// 輸出裡的代號說得出來的原因：沒登入、額度用完、模型不能用
     var reason: LLMError?
+    /// 有代號，但可能只是暫時的（grok 2.x 的 401，design §154.4）：先再試一次，又是它才這麼說
+    var unsure: LLMError?
     /// 工具給了代號，只是不是上面那幾種（伺服器忙、請求太長…）：不用再問登入了沒有
     var coded = false
     /// 工具自己的訊息；沒有是空字串
@@ -31,6 +33,7 @@ enum CLIRun {
         } catch let first as CLIAttemptFailure {
             switch try await explain(first, ask) {
             case nil: break
+            case _ where first.unsure != nil: break
             // 問來的「模型不在清單裡」只是旁證，不是這次失敗的代號：先照樣再試一次，又失敗才這麼說。
             // 只是伺服器忙的話，不會被當成設定問題、暫停整理
             case .notConfigured? where first.reason == nil: break
@@ -51,7 +54,7 @@ enum CLIRun {
     private static func explain(_ failure: CLIAttemptFailure, _ ask: (CLIAttemptFailure) async -> LLMError?) async throws -> LLMError? {
         // 按了取消時子程序也是失敗
         try Task.checkCancellation()
-        if let reason = failure.reason { return reason }
+        if let reason = failure.reason ?? failure.unsure { return reason }
         if NetworkStatus.isOffline { return .unreachable(String(localized: "目前沒有網路，請連上網路後再試")) }
         let reason = await ask(failure)
         try Task.checkCancellation()

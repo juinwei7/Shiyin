@@ -129,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         if recording { model.recorder.stop() }
         model.runner.terminateAll()
+        model.cancelAsk()   // 提問還在等回答：整理工具的 CLI 不會跟著 app 結束
         // 錄音中系統的即時動態：收掉再結束，最多等 1.5 秒
         let activityEnded = OSAllocatedUnfairLock(initialState: true)
         #if SHIYIN_LIVE_ACTIVITY

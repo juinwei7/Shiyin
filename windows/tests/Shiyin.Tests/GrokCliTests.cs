@@ -29,6 +29,7 @@ public sealed class GrokCliTests : IDisposable
         printf '%s\n' "$@" > "$dir/args.$n"
         printf '%s\n' "$GROK_HOME" > "$dir/home.$n"
         cp "$GROK_HOME/bundled/manifest.json" "$dir/manifest.$n"
+        cp "$GROK_HOME/config.toml" "$dir/config.$n"
         ls -A > "$dir/workspace.$n"
         while [ $# -gt 0 ]; do
           [ "$1" = "--prompt-file" ] && cp "$2" "$dir/prompt.$n"
@@ -114,6 +115,9 @@ public sealed class GrokCliTests : IDisposable
     /// <summary>伺服器沒照限制回：結果包在文字裡</summary>
     const string Written = """{"text":"好的：\n\n```json\n{\"title\":\"t\"}\n```\n要調整再說。","structuredOutput":null,"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["model output was not valid JSON"]}""";
     const string Stopped = """{"type":"error","message":"Couldn't set model 'x'","cwd":"/t"}""";
+    /// <summary>2.0.31 接本機的假伺服器錄的：沒有對話紀錄檔，狀態碼夾在訊息裡</summary>
+    static string Unified(int status) =>
+        $$"""{"type":"error","message":"Internal error: {\n  \"message\": \"API error (status {{status}}): x\",\n  \"http_status\": {{status}}\n}","cwd":"/t"}""";
 
     /// <summary>一輪失敗的對話紀錄；data 是 error.data 的 JSON，kind 是 retry_state 的 error_type</summary>
     static string Updates(int code, string data, string kind) => """
@@ -152,9 +156,10 @@ public sealed class GrokCliTests : IDisposable
         var variables = command.Environment!;
         Assert.Equal((@"C:\g", @"C:\t\home", "local", "1"), (variables["PATH"], variables["GROK_HOME"], variables["GROK_STORAGE_MODE"], variables["GROK_DISABLE_AUTOUPDATER"]));
         Assert.Equal(GrokCli.AuthFile(Environment.GetEnvironmentVariable), variables["GROK_AUTH_PATH"]);
-        foreach (var name in new[] { "GROK_MEMORY", "GROK_TELEMETRY_ENABLED", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_CLAUDE_RULES_ENABLED", "GROK_CURSOR_MCPS_ENABLED", "GROK_CODEX_SESSIONS_ENABLED" })
+        foreach (var name in new[] { "GROK_MEMORY", "GROK_TELEMETRY_ENABLED", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_CLAUDE_RULES_ENABLED", "GROK_CURSOR_MCPS_ENABLED", "GROK_CODEX_SESSIONS_ENABLED",
+                     "GROK_AGENT_HOST_SESSION_PORTABILITY", "GROK_MANAGED_MCPS_ENABLED", "GROK_HEADLESS_RETRY_DEADLINE_SECS" })
             Assert.Equal("0", variables[name]);
-        Assert.Equal(29, GrokCli.Switches.Count);
+        Assert.Equal(33, GrokCli.Switches.Count);
         var standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".grok", "auth.json");
         static Func<string, string?> Set(params (string Name, string Value)[] values) => name => values.FirstOrDefault(v => v.Name == name).Value;
         Assert.Equal(standard, GrokCli.AuthFile(Set()));
@@ -192,6 +197,9 @@ public sealed class GrokCliTests : IDisposable
         Assert.Null(GrokCli.ParseAnswer("""{"type":"result","is_error":false,"structuredOutput":"x"}""").Output);
         Assert.Equal(new GrokCli.Answer(), GrokCli.ParseAnswer("error: unexpected argument '--json-schema' found"));
         Assert.Equal(new GrokCli.Answer(), GrokCli.ParseAnswer(""));
+        // 2.x：狀態碼在訊息裡；跑完的文字裡有同樣的字不算
+        Assert.Equal(new GrokCli.Turn(null, 404, Message: "API error (status 404): x"), GrokCli.ParseAnswer(Unified(404)).Turn);
+        Assert.Null(GrokCli.ParseAnswer("""{"type":"result","is_error":true,"errors":["{\"http_status\":404}"]}""").Turn);
     }
 
     /// <summary>代號說得出來的原因；說不出來的是 null（照一般的失敗再試一次）</summary>
@@ -253,6 +261,8 @@ public sealed class GrokCliTests : IDisposable
         // 格式也寫在提示詞裡
         Assert.Equal("S\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n" + OutputFormat.MeetingNotes.Schema.TrimEnd('\n'), Read("system.1"));
         Assert.Equal(("逐字稿", "", """{"version":"none","checksums":{}}"""), (Read("prompt.1"), Read("workspace.1"), Read("manifest.1")));
+        // 使用者在 Claude Code 打開的外掛、~/.agents 都不帶：外掛的 hook 會執行
+        Assert.Equal("[claude_compat]\nimported = true\n\n[skills]\nignore = [\"~/.agents\"]", Read("config.1"));
         var arguments = Read("args.1").Split('\n');
         Assert.DoesNotContain(arguments, a => a.Contains("逐字稿"));
         Assert.Equal(["-m", "grok-4.5"], arguments[^2..]);
@@ -308,6 +318,32 @@ public sealed class GrokCliTests : IDisposable
             Assert.Equal(i + 1, Runs);
         }
         Assert.Equal("", Read("hellos"));   // 有代號就不用再問
+    }
+
+    /// <summary>2.x：402、404 一樣第一次就說；400 馬上不帶限制再送；401 分不出是不是暫時的，再試一次還是 401 才說要重新登入</summary>
+    [Fact]
+    public async Task TheUnifiedBuildPutsTheStatusInItsMessage()
+    {
+        FakeGrok();
+        foreach (var (run, status, reason) in new[] { (1, 402, "LLMError.limited"), (2, 404, "LLMError.notConfigured") })
+        {
+            Write($"out.{run}", Unified(status));
+            Write($"code.{run}", "1");
+            Assert.Equal(reason, (await Failure()).LogSummary);
+            Assert.Equal(run, Runs);
+        }
+        Write("out.3", Unified(400));
+        Write("code.3", "1");
+        Write("out.4", Written);
+        Assert.Equal("""{"title":"t"}""", await Ask());
+        Assert.DoesNotContain("--json-schema", Read("args.4"));
+        Write("out.5", Unified(401));
+        Write("code.5", "1");
+        Write("out.6", Ok);
+        Assert.Equal("""{"title":"t"}""", await Ask());
+        foreach (var n in new[] { 7, 8 }) { Write($"out.{n}", Unified(401)); Write($"code.{n}", "1"); }
+        Assert.Equal("LLMError.notLoggedIn(grok)", (await Failure()).LogSummary);
+        Assert.Equal((8, ""), (Runs, Read("hellos")));
     }
 
     /// <summary>伺服器忙、剛睡醒換不到憑證、內容不符合 schema：自動再試一次，又失敗才說，附 grok 的訊息</summary>

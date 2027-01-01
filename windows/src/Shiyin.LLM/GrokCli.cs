@@ -41,7 +41,7 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
                 workspace, LLMClient.Timeout, cancel);
             var answer = ParseAnswer(result.Stdout);
             if (answer.Output is { } output) return output;
-            var turn = FailedTurn(home);
+            var turn = FailedTurn(home) ?? answer.Turn;
             // 400、422：可能是伺服器不收格式的限制，不看訊息，不帶限制再送一次就知道（同 M§149.3）
             if (limited && turn?.Status is 400 or 422) return await Attempt(tool, system, prompt, format, effort, cancel, limited: false);
             throw Failure(result, answer, turn, model);
@@ -64,18 +64,24 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
         return args;
     }
 
-    /// <summary>這次不要的功能（M§154.2）：更新、記憶、另外的小請求、統計；登入後對話預設可以同步到帳號，也關掉；其他工具的規則、外掛不帶</summary>
+    /// <summary>這次不要的功能（M§154.2）：更新、記憶、另外的小請求、統計；登入後對話預設可以同步到帳號，也關掉；其他工具的規則、帳號上接的服務不帶。
+    /// HEADLESS_RETRY_DEADLINE_SECS：5 分鐘沒有輸出它就自己停，長的會議想得比這久，照拾音的 20 分鐘</summary>
     internal static readonly IReadOnlyDictionary<string, string> Switches = MakeSwitches();
 
     static Dictionary<string, string> MakeSwitches()
     {
         var switches = new Dictionary<string, string> { ["GROK_DISABLE_AUTOUPDATER"] = "1", ["GROK_STORAGE_MODE"] = "local" };
         foreach (var name in new[] { "MEMORY", "WORKFLOWS", "TURN_SUMMARY", "TITLE_REFRESH", "SESSION_RECAP", "SESSION_SEARCH",
-                     "TELEMETRY_ENABLED", "TELEMETRY_TRACE_UPLOAD", "FEEDBACK_ENABLED" }) switches[$"GROK_{name}"] = "0";
+                     "TELEMETRY_ENABLED", "TELEMETRY_TRACE_UPLOAD", "FEEDBACK_ENABLED", "AGENT_HOST_SESSION_PORTABILITY",
+                     "MANAGED_MCPS_ENABLED", "MANAGED_MCP_GATEWAY_TOOLS_ENABLED", "HEADLESS_RETRY_DEADLINE_SECS" }) switches[$"GROK_{name}"] = "0";
         foreach (var tool in new[] { "CLAUDE", "CURSOR", "CODEX" })
             foreach (var kind in new[] { "AGENTS", "HOOKS", "MCPS", "RULES", "SKILLS", "SESSIONS" }) switches[$"GROK_{tool}_{kind}_ENABLED"] = "0";
         return switches;
     }
+
+    /// <summary>環境變數關不掉的兩種：使用者在 Claude Code 打開的外掛（它的 hook 會執行，拿得到整份逐字稿和紀錄）、~/.agents 的技能和指令。
+    /// imported 是它「已經匯入過 Claude 的設定」的記號：之後只看自己的設定，這裡是空的</summary>
+    internal const string Config = "[claude_compat]\nimported = true\n\n[skills]\nignore = [\"~/.agents\"]\n";
 
     /// <summary>建好這次的設定資料夾。先放一份空的清單，它就不會每次重抓一份子代理的範本（一小時內抓過的不再抓）</summary>
     internal static void Prepare(string home)
@@ -83,6 +89,7 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
         var bundled = Path.Combine(home, "bundled");
         Directory.CreateDirectory(bundled);
         File.WriteAllText(Path.Combine(bundled, "manifest.json"), """{"version":"none","checksums":{}}""");
+        File.WriteAllText(Path.Combine(home, "config.toml"), Config);
     }
 
     /// <summary>加上這次的環境變數；home 是這次暫存的設定資料夾</summary>
@@ -101,8 +108,8 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
             : Path.Combine(variable("GROK_HOME") is { Length: > 0 } home ? home
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".grok"), "auth.json");
 
-    /// <summary>Message：grok 自己的訊息；Finished：對話跑完了，只是內容不能用</summary>
-    internal sealed record Answer(string? Output = null, string? Message = null, bool Finished = false);
+    /// <summary>Message：grok 自己的訊息；Finished：對話跑完了，只是內容不能用；Turn：2.x 沒有對話紀錄檔，伺服器的狀態碼夾在訊息裡</summary>
+    internal sealed record Answer(string? Output = null, string? Message = null, bool Finished = false, Turn? Turn = null);
 
     /// <summary>標準輸出是一個 JSON 物件：照限制回的在 structuredOutput；伺服器沒照限制時結果在文字裡，常包著 ```json（同 agy，M§95.1）；
     /// 沒跑起來、失敗是 {"type":"error","message":…}</summary>
@@ -115,12 +122,18 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
             return new((o["structuredOutput"] ?? o["structured_output"])!.ToJsonString(), Finished: true);
         if (finished && ModelList.Text(o["text"]) is { } text && AgyCli.FirstJsonObject(text) is { } written) return new(written, Finished: true);
         var errors = string.Join(" ", (o["errors"] as JsonArray ?? []).Select(ModelList.Text).OfType<string>());
-        return new(Message: new[] { ModelList.Text(o["message"]), errors }.FirstOrDefault(m => !string.IsNullOrEmpty(m)), Finished: finished);
+        var message = new[] { ModelList.Text(o["message"]), errors }.FirstOrDefault(m => !string.IsNullOrEmpty(m));
+        return new(Message: message, Finished: finished, Turn: finished || message is null ? null : TurnInMessage(message));
     }
 
+    /// <summary>2.x 的訊息：Internal error: {"message":"API error (status 404 Not Found): …","http_status":404}</summary>
+    static Turn? TurnInMessage(string message) =>
+        AgyCli.FirstJsonObject(message) is { } inner && ModelList.Object(inner) is { } o && Number(o["http_status"]) is { } status
+            ? new(null, status, Message: ModelList.Text(o["message"])) : null;
+
     /// <summary>這次對話的紀錄裡，失敗的那一輪（M§154.4）：代號只有這裡有，標準輸出只給一句話。
-    /// Code：-32003 額度用完（HTTP 429）、-32000 要登入；Kind：auth 要使用者重新登入，auth_transient 登入還在、只是暫時換不到憑證，自己會好</summary>
-    internal sealed record Turn(int Code, int? Status = null, string? Kind = null, string? Message = null);
+    /// Code：-32003 額度用完（HTTP 429）、-32000 要登入，2.x 沒有；Kind：auth 要使用者重新登入，auth_transient 登入還在、只是暫時換不到憑證，自己會好</summary>
+    internal sealed record Turn(int? Code, int? Status = null, string? Kind = null, string? Message = null);
 
     internal static Turn? FailedTurn(string home)
     {
@@ -161,8 +174,11 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
     internal static CliAttemptException Failure(ProcessResult result, Answer answer, Turn? turn, string model)
     {
         var message = turn?.Message ?? answer.Message ?? result.StderrTail(500);
+        // 2.x 的 401 分不出是要重新登入、還是暫時換不到憑證
+        var unsure = turn is { Code: null, Status: 401 };
         LLMException? reason = (turn?.Code, turn?.Status, turn?.Kind) switch
         {
+            _ when unsure => null,
             (-32003, _, _) or (_, 402 or 429, _) => LLMException.CliLimited(LLMProvider.Grok, null, message),
             (_, _, "auth_transient") => null,
             (-32000, _, _) or (_, 401, _) or (_, _, "auth") => LLMException.NotLoggedIn("grok"),
@@ -170,7 +186,10 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
             _ => null,
         };
         var known = turn is not null || answer.Finished;
-        return new CliAttemptException(known ? FailureCause.CliError : FailureCauses.Cli(result)) { Reason = reason, Coded = known, ToolMessage = message, Answered = known };
+        return new CliAttemptException(known ? FailureCause.CliError : FailureCauses.Cli(result))
+        {
+            Reason = reason, Unsure = unsure ? LLMException.NotLoggedIn("grok") : null, Coded = known, ToolMessage = message, Answered = known,
+        };
     }
 
     public async Task<List<string>> ListModels(CancellationToken cancel) => [.. (await ListChoices(cancel)).Select(c => c.Id)];

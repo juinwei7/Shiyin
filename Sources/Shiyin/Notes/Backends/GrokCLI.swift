@@ -41,7 +41,7 @@ struct GrokCLI: LLMBackend {
                                  environment: Self.environment(home: home.path), directory: workspace)
         onStart(process)
         let result = try await process.run(timeout: LLMClient.timeout)
-        let answer = Self.answer(result.stdout), turn = Self.turn(home)
+        let answer = Self.answer(result.stdout), turn = Self.turn(home) ?? answer.turn
         if let output = answer.output { return output }
         // 400、422：可能是伺服器不收格式的限制，不看訊息，不帶限制再送一次就知道（同 §149.3）
         if limited, let status = turn?.status, status == 400 || status == 422 {
@@ -61,22 +61,36 @@ struct GrokCLI: LLMBackend {
         return arguments
     }
 
-    /// 這次不要的功能（design §154.2）：更新、記憶、另外的小請求、統計；登入後對話預設可以同步到帳號，也關掉；其他工具的規則、外掛不帶
+    /// 這次不要的功能（design §154.2）：更新、記憶、另外的小請求、統計；登入後對話預設可以同步到帳號，也關掉；其他工具的規則、帳號上接的服務不帶。
+    /// HEADLESS_RETRY_DEADLINE_SECS：5 分鐘沒有輸出它就自己停，長的會議想得比這久，照拾音的 20 分鐘
     nonisolated static let switches: [String: String] = {
         var switches = ["GROK_DISABLE_AUTOUPDATER": "1", "GROK_STORAGE_MODE": "local"]
         for name in ["MEMORY", "WORKFLOWS", "TURN_SUMMARY", "TITLE_REFRESH", "SESSION_RECAP", "SESSION_SEARCH",
-                     "TELEMETRY_ENABLED", "TELEMETRY_TRACE_UPLOAD", "FEEDBACK_ENABLED"] { switches["GROK_\(name)"] = "0" }
+                     "TELEMETRY_ENABLED", "TELEMETRY_TRACE_UPLOAD", "FEEDBACK_ENABLED", "AGENT_HOST_SESSION_PORTABILITY",
+                     "MANAGED_MCPS_ENABLED", "MANAGED_MCP_GATEWAY_TOOLS_ENABLED", "HEADLESS_RETRY_DEADLINE_SECS"] { switches["GROK_\(name)"] = "0" }
         for tool in ["CLAUDE", "CURSOR", "CODEX"] {
             for kind in ["AGENTS", "HOOKS", "MCPS", "RULES", "SKILLS", "SESSIONS"] { switches["GROK_\(tool)_\(kind)_ENABLED"] = "0" }
         }
         return switches
     }()
 
+    /// 環境變數關不掉的兩種：使用者在 Claude Code 打開的外掛（它的 hook 會執行，拿得到整份逐字稿和紀錄）、`~/.agents` 的技能和指令。
+    /// imported 是它「已經匯入過 Claude 的設定」的記號：之後只看自己的設定，這裡是空的
+    nonisolated static let config = """
+        [claude_compat]
+        imported = true
+
+        [skills]
+        ignore = ["~/.agents"]
+
+        """
+
     /// 建好這次的設定資料夾。先放一份空的清單，它就不會每次重抓一份子代理的範本（一小時內抓過的不再抓）
     nonisolated static func prepare(home: URL) throws {
         let bundled = home.appendingPathComponent("bundled", isDirectory: true)
         try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: true)
         try Data(#"{"version":"none","checksums":{}}"#.utf8).write(to: bundled.appendingPathComponent("manifest.json"))
+        try Data(config.utf8).write(to: home.appendingPathComponent("config.toml"))
     }
 
     /// home：這次暫存的設定資料夾
@@ -98,6 +112,8 @@ struct GrokCLI: LLMBackend {
         var message: String?
         /// 對話跑完了，只是內容不能用
         var finished = false
+        /// 2.x 沒有對話紀錄檔，伺服器的狀態碼夾在訊息裡
+        var turn: Turn?
     }
 
     /// 標準輸出是一個 JSON 物件：照限制回的在 structuredOutput；伺服器沒照限制時結果在文字裡，常包著 ```json（同 agy，§95.1）；
@@ -112,13 +128,21 @@ struct GrokCLI: LLMBackend {
         }
         if finished, let text = object["text"] as? String, let output = AntigravityCLI.firstJSONObject(in: text) { return Answer(output: output, finished: true) }
         let errors = (object["errors"] as? [Any])?.compactMap { $0 as? String }.joined(separator: " ")
-        return Answer(message: [object["message"] as? String, errors].compactMap { $0 }.first { !$0.isEmpty }, finished: finished)
+        let message = [object["message"] as? String, errors].compactMap { $0 }.first { !$0.isEmpty }
+        return Answer(message: message, finished: finished, turn: finished ? nil : message.flatMap(turn(message:)))
+    }
+
+    /// 2.x 的訊息：`Internal error: {"message":"API error (status 404 Not Found): …","http_status":404}`
+    private nonisolated static func turn(message: String) -> Turn? {
+        guard let inner = AntigravityCLI.firstJSONObject(in: message), let object = try? JSONSerialization.jsonObject(with: inner) as? [String: Any],
+              let status = object["http_status"] as? Int else { return nil }
+        return Turn(status: status, message: object["message"] as? String)
     }
 
     /// 這次對話的紀錄裡，失敗的那一輪（design §154.4）：代號只有這裡有，標準輸出只給一句話
     struct Turn: Equatable {
-        /// -32003：額度用完（HTTP 429）；-32000：要登入
-        var code: Int
+        /// -32003：額度用完（HTTP 429）；-32000：要登入。2.x 沒有
+        var code: Int?
         var status: Int?
         /// auth：要使用者重新登入；auth_transient：登入還在，只是暫時換不到憑證，自己會好
         var kind: String?
@@ -155,15 +179,18 @@ struct GrokCLI: LLMBackend {
     /// 沒有結果的原因：代號說得出來的直接說，其他的照一般的失敗再試一次
     nonisolated static func failure(_ result: SubprocessResult, answer: Answer, turn: Turn?, model: String) -> CLIAttemptFailure {
         let message = turn?.message ?? answer.message ?? result.stderrTail(500)
+        // 2.x 的 401 分不出是要重新登入、還是暫時換不到憑證
+        let unsure = turn?.code == nil && turn?.status == 401
         let reason: LLMError? = switch (turn?.code, turn?.status, turn?.kind) {
         case (-32003, _, _), (_, 402?, _), (_, 429?, _): .cliLimited(.grok, resetsAt: nil, message: message)
-        case (_, _, "auth_transient"?): nil
+        case (_, _, "auth_transient"?), _ where unsure: nil
         case (-32000, _, _), (_, 401?, _), (_, _, "auth"?): .notLoggedIn("grok")
         case (_, 404?, _): .modelUnavailable(.grok, model: model, chosen: !model.isEmpty, message: message)
         default: nil
         }
-        return CLIAttemptFailure(reason: reason, coded: turn != nil || answer.finished, message: message,
-                                 cause: turn != nil || answer.finished ? .cliError : .cli(result), answered: turn != nil || answer.finished)
+        let known = turn != nil || answer.finished
+        return CLIAttemptFailure(reason: reason, unsure: unsure ? .notLoggedIn("grok") : nil, coded: known, message: message,
+                                 cause: known ? .cliError : .cli(result), answered: known)
     }
 
     func listModels() async -> [String] { await listChoices().map(\.id) }

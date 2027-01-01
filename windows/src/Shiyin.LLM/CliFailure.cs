@@ -8,6 +8,8 @@ sealed class CliAttemptException(FailureCause cause) : Exception
 {
     /// <summary>輸出裡的代號說得出來的原因：沒登入、額度用完、模型不能用</summary>
     public LLMException? Reason { get; init; }
+    /// <summary>有代號，但可能只是暫時的（grok 2.x 的 401，M§154.4）：先再試一次，又是它才這麼說</summary>
+    public LLMException? Unsure { get; init; }
     /// <summary>工具給了代號，只是不是上面那幾種（伺服器忙、請求太長…）：不用再問登入了沒有</summary>
     public bool Coded { get; init; }
     /// <summary>工具自己的訊息；沒有是空字串</summary>
@@ -36,7 +38,8 @@ static class CliRun
         catch (CliAttemptException e) { first = e; }
         // 問來的「模型不在清單裡」只是旁證，不是這次失敗的代號：先照樣再試一次，又失敗才這麼說。
         // 只是伺服器忙的話，不會被當成設定問題、暫停整理
-        if (await Explain(first, ask, cancel) is { } known && (known.Kind != LLMErrorKind.NotConfigured || first.Reason is not null)) throw known;
+        if (await Explain(first, ask, cancel) is { } known && first.Unsure is null
+            && (known.Kind != LLMErrorKind.NotConfigured || first.Reason is not null)) throw known;
         var wait = LLMUse.Current?.UserWaiting == true ? RetryDelays.Waiting : RetryDelays.Background;
         ApiRequest.LogInfo?.Invoke($"{provider.Code()} gave no result ({first.Cause.Key()}), retry in {wait.TotalSeconds:0}s");
         await Task.Delay(wait, cancel);
@@ -48,7 +51,7 @@ static class CliRun
     static async Task<LLMException?> Explain(CliAttemptException failure, Func<CliAttemptException, Task<LLMException?>> ask, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        if (failure.Reason is { } reason) return reason;
+        if ((failure.Reason ?? failure.Unsure) is { } reason) return reason;
         if (NetworkStatus.IsOffline) return LLMException.Unreachable(L.T("目前沒有網路，請連上網路後再試"));
         var answer = await ask(failure);
         cancel.ThrowIfCancellationRequested();

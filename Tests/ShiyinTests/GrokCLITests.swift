@@ -22,6 +22,7 @@ final class GrokCLITests: ShiyinTestCase {
         printf '%s\n' "$@" > "$dir/args.$n"
         printf '%s\n' "$GROK_HOME" > "$dir/home.$n"
         cp "$GROK_HOME/bundled/manifest.json" "$dir/manifest.$n"
+        cp "$GROK_HOME/config.toml" "$dir/config.$n"
         ls -A > "$dir/workspace.$n"
         while [ $# -gt 0 ]; do
           [ "$1" = "--prompt-file" ] && cp "$2" "$dir/prompt.$n"
@@ -106,6 +107,10 @@ final class GrokCLITests: ShiyinTestCase {
     /// 伺服器沒照限制回：結果包在文字裡
     private static let written = #"{"text":"好的：\n\n```json\n{\"title\":\"週會\"}\n```\n要調整再說。","structuredOutput":null,"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["model output was not valid JSON"]}"#
     private static let stopped = #"{"type":"error","message":"Couldn't set model 'x'","cwd":"/t"}"#
+    /// 2.0.31 接本機的假伺服器錄的：沒有對話紀錄檔，狀態碼夾在訊息裡
+    private static func unified(_ status: Int) -> String {
+        #"{"type":"error","message":"Internal error: {\n  \"message\": \"API error (status \#(status)): x\",\n  \"http_status\": \#(status)\n}","cwd":"/t"}"#
+    }
 
     /// 一輪失敗的對話紀錄；data 是 error.data 的 JSON，kind 是 retry_state 的 error_type
     private static func updates(code: Int, data: String, kind: String) -> String {
@@ -142,10 +147,11 @@ final class GrokCLITests: ShiyinTestCase {
         XCTAssertEqual(environment["GROK_AUTH_PATH"], GrokCLI.authFile(ProcessInfo.processInfo.environment))
         XCTAssertEqual(environment["GROK_STORAGE_MODE"], "local")
         XCTAssertEqual(environment["GROK_DISABLE_AUTOUPDATER"], "1")
-        for name in ["GROK_MEMORY", "GROK_TELEMETRY_ENABLED", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_CLAUDE_RULES_ENABLED", "GROK_CURSOR_MCPS_ENABLED", "GROK_CODEX_SESSIONS_ENABLED"] {
+        for name in ["GROK_MEMORY", "GROK_TELEMETRY_ENABLED", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_CLAUDE_RULES_ENABLED", "GROK_CURSOR_MCPS_ENABLED", "GROK_CODEX_SESSIONS_ENABLED",
+                     "GROK_AGENT_HOST_SESSION_PORTABILITY", "GROK_MANAGED_MCPS_ENABLED", "GROK_HEADLESS_RETRY_DEADLINE_SECS"] {
             XCTAssertEqual(environment[name], "0", name)
         }
-        XCTAssertEqual(GrokCLI.switches.count, 29)
+        XCTAssertEqual(GrokCLI.switches.count, 33)
         XCTAssertEqual(GrokCLI.authFile([:]), NSHomeDirectory() + "/.grok/auth.json")
         XCTAssertEqual(GrokCLI.authFile(["GROK_HOME": "/g"]), "/g/auth.json")
         XCTAssertEqual(GrokCLI.authFile(["GROK_HOME": "/g", "GROK_AUTH_PATH": "/a.json"]), "/a.json")
@@ -176,6 +182,10 @@ final class GrokCLITests: ShiyinTestCase {
         XCTAssertNil(answer(#"{"type":"result","is_error":false,"structuredOutput":null}"#).output)
         XCTAssertNil(answer(#"{"type":"result","is_error":false,"structuredOutput":"x"}"#).output)
         XCTAssertNil(answer("error: unexpected argument '--json-schema' found").message)
+        // 2.x：狀態碼在訊息裡；跑完的文字裡有同樣的字不算
+        XCTAssertEqual(answer(Self.unified(404)).turn, GrokCLI.Turn(status: 404, message: "API error (status 404): x"))
+        XCTAssertNil(answer(Self.stopped).turn)
+        XCTAssertNil(answer(#"{"type":"result","is_error":true,"errors":["{\"http_status\":404}"]}"#).turn)
         XCTAssertFalse(answer("").finished)
     }
 
@@ -233,6 +243,8 @@ final class GrokCLITests: ShiyinTestCase {
         XCTAssertEqual(read("prompt.1"), "逐字稿")
         XCTAssertEqual(read("workspace.1"), "")
         XCTAssertEqual(read("manifest.1"), #"{"version":"none","checksums":{}}"#)
+        // 使用者在 Claude Code 打開的外掛、~/.agents 都不帶：外掛的 hook 會執行
+        XCTAssertEqual(read("config.1"), "[claude_compat]\nimported = true\n\n[skills]\nignore = [\"~/.agents\"]")
         let arguments = read("args.1").split(separator: "\n").map(String.init)
         XCTAssertFalse(arguments.contains { $0.contains("逐字稿") })
         XCTAssertEqual(arguments.suffix(2), ["-m", "grok-4.5"])
@@ -281,6 +293,31 @@ final class GrokCLITests: ShiyinTestCase {
             XCTAssertEqual(runs, index + 1)
         }
         XCTAssertEqual(read("hellos"), "")   // 有代號就不用再問
+    }
+
+    /// 2.x：402、404 一樣第一次就說；400 馬上不帶限制再送；401 分不出是不是暫時的，再試一次還是 401 才說要重新登入
+    func testUnified() async throws {
+        let cases = [(402, "LLMError.limited", 1), (404, "LLMError.notConfigured", 2)]
+        for (status, reason, run) in cases {
+            try write("out.\(run)", Self.unified(status)); try write("code.\(run)", "1")
+            let error = await failure()
+            XCTAssertEqual(error?.logSummary, reason)
+            XCTAssertEqual(runs, run)
+        }
+        try write("out.3", Self.unified(400)); try write("code.3", "1")
+        try write("out.4", Self.written)
+        var output = try await ask()
+        XCTAssertEqual(output, #"{"title":"週會"}"#)
+        XCTAssertFalse(read("args.4").contains("--json-schema"))
+        try write("out.5", Self.unified(401)); try write("code.5", "1")
+        try write("out.6", Self.ok)
+        output = try await ask()
+        XCTAssertEqual(output, #"{"title":"週會"}"#)
+        for n in 7...8 { try write("out.\(n)", Self.unified(401)); try write("code.\(n)", "1") }
+        let signedOut = await failure()
+        XCTAssertEqual(signedOut?.logSummary, "LLMError.notLoggedIn(grok)")
+        XCTAssertEqual(runs, 8)
+        XCTAssertEqual(read("hellos"), "")
     }
 
     /// 伺服器忙、剛睡醒換不到憑證、內容不符合 schema：自動再試一次，又失敗才說，附 grok 的訊息

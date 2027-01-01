@@ -115,6 +115,8 @@ final class Subprocess: @unchecked Sendable {
                 let outcome: Result<SubprocessResult, Error>? = self.lock.withLock {
                     guard !self.resumed else { return nil }
                     self.resumed = true
+                    // 回呼裡常抓著這個 Subprocess（問到了就關輸入）：不放掉會互相留著，管線的檔案代號也不會還
+                    self.onLine = nil
                     if self.timedOut, let timeout { return .failure(SubprocessError.timeout(Int(timeout / 60))) }
                     return .success(SubprocessResult(status: self.process.terminationStatus,
                                                      reason: self.process.terminationReason,
@@ -133,7 +135,10 @@ final class Subprocess: @unchecked Sendable {
                 process.terminationHandler = nil
                 try? outPipe.fileHandleForWriting.close()
                 try? errPipe.fileHandleForWriting.close()
-                lock.withLock { resumed = true }
+                lock.withLock {
+                    resumed = true
+                    self.onLine = nil
+                }
                 continuation.resume(throwing: error)
                 return
             }
@@ -168,24 +173,25 @@ final class Subprocess: @unchecked Sendable {
 
     private func appendStdout(_ chunk: Data) {
         var lines: [String] = []
-        lock.withLock {
+        let onLine = lock.withLock {
             stdoutData.append(chunk)
-            guard onLine != nil else { return }
+            guard let onLine = self.onLine else { return nil as (@Sendable (String) -> Void)? }
             lineBuffer.append(chunk)
             while let newline = lineBuffer.firstIndex(of: 0x0A) {
                 lines.append(String(decoding: lineBuffer[lineBuffer.startIndex..<newline], as: UTF8.self))
                 lineBuffer.removeSubrange(lineBuffer.startIndex...newline)
             }
+            return onLine
         }
-        lines.forEach { onLine?($0) }
+        if let onLine { lines.forEach(onLine) }
     }
 
     private func flushLine() {
-        let rest: String? = lock.withLock {
-            guard onLine != nil, !lineBuffer.isEmpty else { return nil }
+        let last: (onLine: @Sendable (String) -> Void, text: String)? = lock.withLock {
+            guard let onLine, !lineBuffer.isEmpty else { return nil }
             defer { lineBuffer.removeAll() }
-            return String(decoding: lineBuffer, as: UTF8.self)
+            return (onLine, String(decoding: lineBuffer, as: UTF8.self))
         }
-        if let rest { onLine?(rest) }
+        if let last { last.onLine(last.text) }
     }
 }
