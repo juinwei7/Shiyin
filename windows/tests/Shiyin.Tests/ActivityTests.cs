@@ -208,16 +208,18 @@ public sealed class ActivityTests : IDisposable
     public void FileFormatMatchesMac()
     {
         var file = NewFile();
+        // 動態只留 30 天：條目的日期照今天算，寫死的話過一個月這個測試就過不了（2027-01-01）
+        var day = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         File.WriteAllText(file, """
             {"dismissed":["https:\/\/shiyin.example.com amy@example.com old"],"items":[{"announcement":{"body":"12\/5 22:00～12\/6 02:00 維護。","endsAt":"2026-12-05T18:00:00.000Z","id":"a_8f2c","level":"maintenance","publishedAt":"2026-12-02T02:00:00.000Z","server":"https:\/\/shiyin.example.com amy@example.com","startsAt":"2026-12-05T14:00:00.000Z","title":"12\/5 晚上系統維護","url":"https:\/\/shiyin.example.com\/status"},"date":"2026-12-01T18:44:56.123Z","id":"announcement https:\/\/shiyin.example.com amy@example.com a_8f2c","kind":"announcement"},{"date":"2026-12-01T18:40:00.000Z","detail":"meetingEnd","id":"6F1C2B4A-0E1D-4C55-9C1B-2D3E4F5A6B7C","kind":"recorded","meetingId":12,"title":"週會"}],"lastSeen":"2026-12-01T18:41:00.000Z","version":1}
-            """);
+            """.Replace("2026-12-01", day));
         var log = new ActivityLog(file);
         Assert.Equal(2, log.Items.Count);
         var announcement = log.Items[0].Announcement!;
         Assert.Equal(("https://shiyin.example.com amy@example.com", "a_8f2c", ActivityLog.Level.Maintenance, "https://shiyin.example.com/status"),
             (announcement.Server, announcement.Id, announcement.Level, announcement.Url));
         Assert.Equal(DateTimeOffset.Parse("2026-12-05T22:00:00+08:00", CultureInfo.InvariantCulture), announcement.StartsAt);
-        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.Parse("2026-12-01T18:44:56Z", CultureInfo.InvariantCulture).ToUnixTimeMilliseconds() + 123), log.Items[0].Date);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.Parse($"{day}T18:44:56Z", CultureInfo.InvariantCulture).ToUnixTimeMilliseconds() + 123), log.Items[0].Date);
         Assert.Equal((12L, "meetingEnd", "週會"), (log.Items[1].MeetingId!.Value, log.Items[1].Detail!, log.Items[1].Title!));
         Assert.True(log.HasUnseen);   // 公告比 lastSeen 晚
         // 刪過的那則（Mac 記的）不再加
@@ -233,7 +235,7 @@ public sealed class ActivityTests : IDisposable
         Assert.Equal(new[] { "announcement", "date", "id", "kind" }, items[0]!.AsObject().Select(p => p.Key));
         Assert.Equal(new[] { "body", "endsAt", "id", "level", "publishedAt", "server", "startsAt", "title", "url" }, items[0]!["announcement"]!.AsObject().Select(p => p.Key));
         Assert.Equal("2026-12-05T14:00:00.000Z", items[0]!["announcement"]!["startsAt"]!.GetValue<string>());
-        Assert.Equal("2026-12-01T18:44:56.123Z", items[0]!["date"]!.GetValue<string>());
+        Assert.Equal($"{day}T18:44:56.123Z", items[0]!["date"]!.GetValue<string>());
         Assert.Equal(new[] { "date", "detail", "id", "kind", "meetingId", "title" }, items[1]!.AsObject().Select(p => p.Key));
         Assert.Equal(JsonValueKind.Number, items[1]!["meetingId"]!.GetValueKind());
         // 寫出來的再讀一次一樣
