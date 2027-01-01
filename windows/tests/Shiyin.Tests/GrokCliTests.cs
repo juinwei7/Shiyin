@@ -192,7 +192,15 @@ public sealed class GrokCliTests : IDisposable
         Assert.Equal("""{"title":"a"}""", GrokCli.ParseAnswer("""{"type":"result","text":"照 {} 的格式：{\"title\":\"a\"}"}""").Output);
         Assert.Null(GrokCli.ParseAnswer("""{"type":"result","text":"{}"}""").Output);
         Assert.Equal(new GrokCli.Answer(Message: "Couldn't set model 'x'"), GrokCli.ParseAnswer(Stopped));
-        // 不是物件、陣列的結果不算
+        // 空的 structuredOutput 也不算：改看文字，文字裡沒有就是失敗，不會存成空白的紀錄
+        Assert.Equal("""{"title":"a"}""", GrokCli.ParseAnswer("""{"type":"result","structuredOutput":{},"text":"{\"title\":\"a\"}"}""").Output);
+        foreach (var empty in new[] { "{}", "[]" })
+        {
+            var answer = GrokCli.ParseAnswer($$$"""{"type":"result","is_error":false,"structuredOutput":{{{empty}}},"text":"{}"}""");
+            Assert.Null(answer.Output);
+            Assert.True(answer.Finished);
+        }
+        // 不是物件的結果不算
         Assert.Null(GrokCli.ParseAnswer("""{"type":"result","is_error":false,"structuredOutput":null}""").Output);
         Assert.Null(GrokCli.ParseAnswer("""{"type":"result","is_error":false,"structuredOutput":"x"}""").Output);
         Assert.Equal(new GrokCli.Answer(), GrokCli.ParseAnswer("error: unexpected argument '--json-schema' found"));

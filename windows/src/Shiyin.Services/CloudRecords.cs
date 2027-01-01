@@ -748,9 +748,17 @@ public sealed class CloudRecords
             : !(local is { } id && Db.CloudMeetingOf(id, account)?.Revision is { } revision && revision >= record.Revision);
     }
 
-    /// <summary>一筆別台的變更（M§117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著、錄音還沒放好），之後再來</summary>
+    /// <summary>一筆別台的變更（M§117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著、錄音還沒放好、等著刪掉），之後再來</summary>
     async Task<bool> Apply(RemoteRecord record, string account)
     {
+        // 這台刪掉了、雲端還沒刪成（伺服器回錯誤）：這台已經沒有這一場，照平常會當成新的又下載回來，先不套用。
+        // 版本比刪的時候新的是別台又改過：刪不成了（同 PushDeletes 收到 409），不用再刪、照平常拿回來
+        if (!record.Deleted && Db.CloudDeletes(account).Find(d => d.CloudId == record.Id) is { CloudId: not null } deleted)
+        {
+            if (record.Revision <= deleted.BaseRevision) return false;
+            Db.RemoveCloudDelete(account, record.Id);
+            Failures.Forget(RoundFailures.Stage.Delete, record.Id);
+        }
         var local = Db.MeetingIdByCloudId(record.Id, account);
         var cloud = local is { } l ? Db.CloudMeetingOf(l, account) : null;
         if (record.Deleted)

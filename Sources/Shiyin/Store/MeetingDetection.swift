@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import GRDB
 import os
@@ -119,11 +120,26 @@ extension AppModel {
             closeMeetingPrompt()
             // 倒數到一半電腦睡著了：醒來時那場會議不一定還在，還在用的話會再倒數一次
             guard Date().timeIntervalSince(deadline) < 5 else { return meetingDetector.askLater(app) }
+            await askForMicrophone()
+            guard meetingDetector.isUsing(app) else { return meetingDetector.forget(app) }
             // 倒數時在設定改了主意、開始錄別的了
             guard !recorder.isRecording, MeetingDetector.mode == .auto, !MeetingDetector.muted.contains(app.bundleID) else { return }
             log.info("meeting detected, recording started automatically: \(app.bundleID, privacy: .public)")
             startRecording(from: .automatic(app))
         }
+    }
+
+    /// 第一次錄音還沒問過麥克風權限：先問完再開始（問過的馬上回來）。等人回答的時候還不算在錄，
+    /// 「這場是自動開始的」會被清掉；會議也可能在那時候就結束了
+    private func askForMicrophone() async {
+        #if DEBUG
+        // 模擬錄音不用麥克風；-debugMicrophoneWait <秒>：當成等了這麼久才有人回答
+        if UserDefaults.standard.string(forKey: "debugRecordFile") != nil {
+            try? await Task.detached { try await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "debugMicrophoneWait"))) }.value
+            return
+        }
+        #endif
+        if AppSettings.recordSource != "system" { _ = await AVCaptureDevice.requestAccess(for: .audio) }
     }
 
     func cancelMeetingStartCountdown() {
@@ -133,11 +149,11 @@ extension AppModel {
     }
 
     /// 自動開始的那場不到 1 分鐘就結束了（語音訊息、試麥克風；R184.4、design §153.4）：停止、放到垃圾桶、不轉錄。
-    /// 使用者動過的（標記、筆記、截圖…；筆記打到一半、正在回答提問也算）不丟，照平常的「會議好像結束了」
+    /// 使用者動過的（標記、筆記、截圖、會議語言…；筆記打到一半、正在回答提問也算）不丟，照平常的「會議好像結束了」
     func discardBriefRecording(_ app: MeetingDetector.MeetingApp) {
         guard let started = meetingAppRecording, started.automatic, recorder.isRecording, recorder.meetingId == started.id,
               !CloudRecords.isEditing(started.id), asking?.meetingId != started.id,
-              (try? db.isUntouchedRecording(started.id)) == true else { return }
+              (try? db.isUntouchedRecording(started.id, template: AppSettings.defaultTemplate)) == true else { return }
         meetingAppRecording?.brief = true
         recorder.stop()
     }

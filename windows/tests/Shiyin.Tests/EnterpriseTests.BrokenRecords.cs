@@ -136,10 +136,41 @@ public sealed partial class EnterpriseTests
         await a.Cloud.Sync();
         Assert.Equal(2, fake.StoredRecords.Values.Count(r => r.Deleted));
         Assert.Equal(1, a.Cloud.StuckCount);
+        Assert.Empty(Titles(a.Db));   // 雲端還沒刪成的那一場在變更裡，不能又下載回來
         fake.BrokenRecords.Clear();
         await a.Cloud.Sync();
         Assert.All(fake.StoredRecords.Values, r => Assert.True(r.Deleted));
         Assert.Equal(0, a.Cloud.StuckCount);
+        Assert.Empty(Titles(a.Db));
+    }
+
+    /// <summary>刪除一直失敗，這時別台又改了那一場：刪不成了（同 409），照平常拿回別台改過的，不會一直等著刪</summary>
+    [Fact]
+    public async Task ChangedElsewhereWhileTheDeleteKeepsFailing()
+    {
+        var server = await UploadedFromA("一", "二");
+        var b = Device(server, "b");
+        TurnOn(b.Db, b.Cloud);
+        await b.Cloud.Sync();
+        var c = Device(server, "c");
+        TurnOn(c.Db, c.Cloud);
+        await c.Cloud.Sync();
+        foreach (var row in b.Db.MeetingRows(trash: false)) b.Db.DeleteMeeting(row.Id);
+        foreach (var id in fake.StoredRecords.Keys) fake.BrokenRecords[$"{id} delete"] = 500;
+        await b.Cloud.Sync();
+        Assert.Empty(Titles(b.Db));
+        Assert.Equal(2, b.Cloud.StuckCount);
+
+        c.Db.UpdateInfo(c.Db.MeetingRows(trash: false).Single(r => r.Meeting.Title == "一").Id, "一改過");
+        await c.Cloud.Sync();
+        await b.Cloud.Sync();
+        Assert.Equal(["一改過"], Titles(b.Db));
+        Assert.Equal(1, b.Cloud.StuckCount);   // 沒人改過的那一場照樣等著刪
+        fake.BrokenRecords.Clear();
+        await b.Cloud.Sync();
+        Assert.Equal(["一改過"], Titles(b.Db));
+        Assert.Equal(0, b.Cloud.StuckCount);
+        Assert.Equal(1, fake.StoredRecords.Values.Count(r => r.Deleted));
     }
 
     /// <summary>連三場都失敗：這一輪不再試（伺服器多半整個有問題）；下一輪沒試過的先，排在後面的好的那一場輪得到</summary>

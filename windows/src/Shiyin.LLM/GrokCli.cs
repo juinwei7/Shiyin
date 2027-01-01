@@ -117,9 +117,10 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
     {
         if (ModelList.Object(stdout) is not { } o) return new();
         var finished = ModelList.Text(o["type"]) != "error";
+        // 只收有內容的物件：空的 {} 會存成空白的紀錄（同文字那一條路）
         if (finished && o["is_error"]?.GetValueKind() != JsonValueKind.True
-            && (o["structuredOutput"] ?? o["structured_output"]) is JsonObject or JsonArray)
-            return new((o["structuredOutput"] ?? o["structured_output"])!.ToJsonString(), Finished: true);
+            && (o["structuredOutput"] ?? o["structured_output"]) is JsonObject { Count: > 0 } output)
+            return new(output.ToJsonString(), Finished: true);
         if (finished && ModelList.Text(o["text"]) is { } text && AgyCli.FirstJsonObject(text) is { } written) return new(written, Finished: true);
         var errors = string.Join(" ", (o["errors"] as JsonArray ?? []).Select(ModelList.Text).OfType<string>());
         var message = new[] { ModelList.Text(o["message"]), errors }.FirstOrDefault(m => !string.IsNullOrEmpty(m));

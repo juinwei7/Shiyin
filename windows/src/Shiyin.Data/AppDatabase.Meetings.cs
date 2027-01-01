@@ -263,14 +263,16 @@ public sealed partial class AppDatabase
     /// <remarks>長度沒寫到的（以前復原的錄音、一直沒轉錄成功）補 0：不然看起來跟錄到一半的空會議一樣，下次啟動會整場刪掉（M§20.6）</remarks>
     public void ClearAudio(long id) => Write(db => db.Execute("UPDATE meetings SET audio_file = '', duration_seconds = COALESCE(duration_seconds, 0) WHERE id = ?", id));
 
-    /// <summary>這場錄音使用者沒有動過（R184.4、M§153.4）：沒有筆記、重點、文件和截圖、提問，標題、與會者沒填。同 Mac 的 isUntouchedRecording</summary>
-    public bool IsUntouchedRecording(long id) => Read(db => db.Scalar("""
+    /// <summary>這場錄音使用者沒有動過（R184.4、M§153.4）：沒有筆記、重點、文件和截圖、提問，標題、與會者沒填，
+    /// 資料夾、範本（template 是開始時給的）、會議語言、人數沒換過。同 Mac 的 isUntouchedRecording</summary>
+    public bool IsUntouchedRecording(long id, string template) => Read(db => db.Scalar("""
         SELECT TRIM(user_notes) = '' AND title = '' AND participants = '' AND folder_decided = 0
+           AND template_id = ? AND language_source <> 'manual' AND min_speakers IS NULL
            AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
            AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
            AND NOT EXISTS (SELECT 1 FROM questions WHERE meeting_id = meetings.id)
         FROM meetings WHERE id = ?
-        """, id) is 1L);
+        """, template, id) is 1L);
 
     /// <summary>移到垃圾桶或還原（R9.3）</summary>
     public void SetTrashed(long id, bool trashed) =>

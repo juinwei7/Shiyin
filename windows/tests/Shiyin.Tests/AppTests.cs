@@ -547,25 +547,37 @@ public sealed partial class AppTests : IDisposable
     {
         long Recording() => db.InsertMeeting(new Meeting { MeetingDate = "2026-12-31", SourceFilename = "錄音 2026-12-31 10:00", Source = "recording" }, null).Id!.Value;
         var untouched = Recording();
-        Assert.True(db.IsUntouchedRecording(untouched));
+        Assert.True(db.IsUntouchedRecording(untouched, "general"));
         db.AppendLiveSegment(untouched, 0, 2, "喂");   // 即時逐字稿是自動的，不算動過
-        Assert.True(db.IsUntouchedRecording(untouched));
+        Assert.True(db.IsUntouchedRecording(untouched, "general"));
         var marked = Recording();
         db.AddBookmark(marked, 3);
-        Assert.False(db.IsUntouchedRecording(marked));
+        Assert.False(db.IsUntouchedRecording(marked, "general"));
         var noted = Recording();
         db.UpdateUserNotes(noted, "記得回電");
-        Assert.False(db.IsUntouchedRecording(noted));
+        Assert.False(db.IsUntouchedRecording(noted, "general"));
         var titled = Recording();
         db.UpdateInfo(titled, title: "客戶來電");
-        Assert.False(db.IsUntouchedRecording(titled));
+        Assert.False(db.IsUntouchedRecording(titled, "general"));
         var invited = Recording();
         db.UpdateInfo(invited, participants: "王經理");
-        Assert.False(db.IsUntouchedRecording(invited));
+        Assert.False(db.IsUntouchedRecording(invited, "general"));
         var filed = Recording();
         db.SetFolderDecided(filed);   // 自己移進、移出資料夾
-        Assert.False(db.IsUntouchedRecording(filed));
-        Assert.False(db.IsUntouchedRecording(99_999));   // 找不到的不能當成沒動過
+        Assert.False(db.IsUntouchedRecording(filed, "general"));
+        var spoken = Recording();
+        db.SetLanguage(spoken, MeetingLanguage.Ja, LanguageSource.Detected);   // 聽出來的是自動的，不算
+        Assert.True(db.IsUntouchedRecording(spoken, "general"));
+        db.SetLanguage(spoken, MeetingLanguage.Ja, LanguageSource.Manual);
+        Assert.False(db.IsUntouchedRecording(spoken, "general"));
+        var counted = Recording();
+        db.SetMinSpeakers(counted, 3);
+        Assert.False(db.IsUntouchedRecording(counted, "general"));
+        var templated = Recording();
+        db.SetTemplate(templated, "oneonone");
+        Assert.False(db.IsUntouchedRecording(templated, "general"));
+        Assert.True(db.IsUntouchedRecording(templated, "oneonone"));   // 預設的範本就是它：不是自己換的
+        Assert.False(db.IsUntouchedRecording(99_999, "general"));   // 找不到的不能當成沒動過
     }
 
     [Fact]

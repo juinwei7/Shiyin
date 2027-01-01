@@ -254,16 +254,18 @@ extension AppDatabase {
         }
     }
 
-    /// 這場錄音使用者沒有動過（R184.4、design §153.4）：沒有筆記、重點、文件和截圖、提問，標題、與會者沒填
-    func isUntouchedRecording(_ id: Int64) throws -> Bool {
+    /// 這場錄音使用者沒有動過（R184.4、design §153.4）：沒有筆記、重點、文件和截圖、提問，標題、與會者沒填，
+    /// 資料夾、範本（template 是開始時給的）、會議語言、人數沒換過
+    func isUntouchedRecording(_ id: Int64, template: String) throws -> Bool {
         try pool.read { db in
             try Bool.fetchOne(db, sql: """
                 SELECT TRIM(user_notes) = '' AND title = '' AND participants = '' AND folder_decided = 0
+                   AND template_id = ? AND language_source <> 'manual' AND min_speakers IS NULL
                    AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
                    AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
                    AND NOT EXISTS (SELECT 1 FROM questions WHERE meeting_id = meetings.id)
                 FROM meetings WHERE id = ?
-                """, arguments: [id]) ?? false
+                """, arguments: [template, id]) ?? false
         }
     }
 

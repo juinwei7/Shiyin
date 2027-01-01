@@ -65,12 +65,12 @@ public sealed partial class AppController
 
     /// <summary>
     /// 自動開始的那場不到 1 分鐘就結束了（語音訊息、試麥克風；R184.4、M§153.4）：停止、放到垃圾桶、不轉錄。
-    /// 使用者動過的（標記、筆記、截圖…；筆記打到一半、正在回答提問也算）不丟，照平常的「會議好像結束了」
+    /// 使用者動過的（標記、筆記、截圖、會議語言…；筆記打到一半、正在回答提問也算）不丟，照平常的「會議好像結束了」
     /// </summary>
     public void DiscardBrief()
     {
         if (meetingAppRecording is not { Automatic: true } started || !Recorder.IsRecording || Recorder.MeetingId != started.Id
-            || InUse?.Invoke(started.Id) == true || !Db.IsUntouchedRecording(started.Id)) return;
+            || InUse?.Invoke(started.Id) == true || !Db.IsUntouchedRecording(started.Id, Settings.DefaultTemplate)) return;
         meetingAppRecording = started with { Brief = true };
         Recorder.Stop();
     }

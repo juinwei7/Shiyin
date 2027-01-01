@@ -558,9 +558,16 @@ final class CloudRecords {
         return true
     }
 
-    /// 一筆別台的變更（design §117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著），之後再來
+    /// 一筆別台的變更（design §117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著、等著刪掉），之後再來
     private func apply(_ record: RemoteRecord, account: String, model: AppModel) async throws -> Bool {
         let db = model.db
+        // 這台刪掉了、雲端還沒刪成（伺服器回錯誤）：這台已經沒有這一場，照平常會當成新的又下載回來，先不套用。
+        // 版本比刪的時候新的是別台又改過：刪不成了（同 pushDeletes 收到 409），不用再刪、照平常拿回來
+        if !record.deleted, let deleted = try db.cloudDeletes(account).first(where: { $0.cloudId == record.id }) {
+            guard record.revision > deleted.baseRevision else { return false }
+            try db.removeCloudDelete(account, cloudId: record.id)
+            roundFailures.forget(.delete, record.id)
+        }
         var local = try db.meetingId(cloudId: record.id, account: account)
         // 這一邊還沒有、別的帳號有同一個 id：同一場會議（另一邊先拉到了，design §124.7），接在那一場上，不另外建一場
         let ownLink = local != nil

@@ -121,9 +121,9 @@ struct GrokCLI: LLMBackend {
     nonisolated static func answer(_ stdout: Data) -> Answer {
         guard let object = try? JSONSerialization.jsonObject(with: stdout) as? [String: Any] else { return Answer() }
         let finished = object["type"] as? String != "error"
-        // 只收物件、陣列：null、字串給 JSONSerialization.data 會丟 Objective-C 例外
-        if finished, object["is_error"] as? Bool != true, let output = object["structuredOutput"] ?? object["structured_output"],
-           output is [String: Any] || output is [Any] {
+        // 只收有內容的物件：空的 {} 會存成空白的紀錄（同文字那一條路）；null、字串給 JSONSerialization.data 會丟 Objective-C 例外
+        if finished, object["is_error"] as? Bool != true,
+           let output = (object["structuredOutput"] ?? object["structured_output"]) as? [String: Any], !output.isEmpty {
             return Answer(output: try? JSONSerialization.data(withJSONObject: output), finished: true)
         }
         if finished, let text = object["text"] as? String, let output = AntigravityCLI.firstJSONObject(in: text) { return Answer(output: output, finished: true) }

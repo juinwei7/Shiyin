@@ -58,29 +58,44 @@ final class MeetingCallsTests: ShiyinTestCase {
                                  audioExtension: nil).id!
         }
         let untouched = try recording()
-        XCTAssertTrue(try db.isUntouchedRecording(untouched))
+        XCTAssertTrue(try db.isUntouchedRecording(untouched, template: "general"))
         // 即時逐字稿是自動的，不算動過
         try db.pool.write { d in
             try d.execute(sql: "INSERT INTO segments (meeting_id, kind, seq, start, end, text) VALUES (?, 'live', 0, 0, 2, '喂')", arguments: [untouched])
         }
-        XCTAssertTrue(try db.isUntouchedRecording(untouched))
+        XCTAssertTrue(try db.isUntouchedRecording(untouched, template: "general"))
 
         let marked = try recording()
         try db.addBookmark(marked, time: 3)
-        XCTAssertFalse(try db.isUntouchedRecording(marked))
+        XCTAssertFalse(try db.isUntouchedRecording(marked, template: "general"))
 
         let noted = try recording()
         try db.updateUserNotes(noted, "記得回電")
-        XCTAssertFalse(try db.isUntouchedRecording(noted))
+        XCTAssertFalse(try db.isUntouchedRecording(noted, template: "general"))
 
         let titled = try recording()
         try db.updateInfo(titled, title: "客戶來電", date: nil, participants: nil)
-        XCTAssertFalse(try db.isUntouchedRecording(titled))
+        XCTAssertFalse(try db.isUntouchedRecording(titled, template: "general"))
 
         let filed = try recording()
         try db.setFolderDecided(filed)
-        XCTAssertFalse(try db.isUntouchedRecording(filed), "自己移進、移出資料夾的")
+        XCTAssertFalse(try db.isUntouchedRecording(filed, template: "general"), "自己移進、移出資料夾的")
 
-        XCTAssertFalse(try db.isUntouchedRecording(99_999), "找不到的不能當成沒動過")
+        let spoken = try recording()
+        try db.setLanguage(spoken, .ja, source: .detected)
+        XCTAssertTrue(try db.isUntouchedRecording(spoken, template: "general"), "聽出來的是自動的")
+        try db.setLanguage(spoken, .ja, source: .manual)
+        XCTAssertFalse(try db.isUntouchedRecording(spoken, template: "general"))
+
+        let counted = try recording()
+        try db.setMinSpeakers(counted, 3)
+        XCTAssertFalse(try db.isUntouchedRecording(counted, template: "general"))
+
+        let templated = try recording()
+        try db.setTemplate(templated, templateId: "oneonone")
+        XCTAssertFalse(try db.isUntouchedRecording(templated, template: "general"))
+        XCTAssertTrue(try db.isUntouchedRecording(templated, template: "oneonone"), "預設的範本就是它，不是自己換的")
+
+        XCTAssertFalse(try db.isUntouchedRecording(99_999, template: "general"), "找不到的不能當成沒動過")
     }
 }

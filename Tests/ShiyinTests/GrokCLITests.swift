@@ -178,7 +178,14 @@ final class GrokCLITests: ShiyinTestCase {
         XCTAssertNil(answer(#"{"type":"result","text":"{}"}"#).output)
         XCTAssertFalse(answer(Self.stopped).finished)
         XCTAssertEqual(answer(Self.stopped).message, "Couldn't set model 'x'")
-        // 不是物件、陣列的結果不能拿去做成 JSON（會當掉）
+        // 空的 structuredOutput 也不算：改看文字，文字裡沒有就是失敗，不會存成空白的紀錄
+        XCTAssertEqual(answer(#"{"type":"result","structuredOutput":{},"text":"{\"title\":\"a\"}"}"#).output, Data(#"{"title":"a"}"#.utf8))
+        for empty in ["{}", "[]"] {
+            let answer = answer(#"{"type":"result","is_error":false,"structuredOutput":\#(empty),"text":"{}"}"#)
+            XCTAssertNil(answer.output)
+            XCTAssertTrue(answer.finished)
+        }
+        // 不是物件的結果不能拿去做成 JSON（會當掉）
         XCTAssertNil(answer(#"{"type":"result","is_error":false,"structuredOutput":null}"#).output)
         XCTAssertNil(answer(#"{"type":"result","is_error":false,"structuredOutput":"x"}"#).output)
         XCTAssertNil(answer("error: unexpected argument '--json-schema' found").message)
