@@ -156,6 +156,31 @@ public sealed class ServicesTests : IDisposable
         Assert.True(changes >= 5);
     }
 
+    /// <summary>Grok（grok CLI，R185、M§154）：跟其他 CLI 一樣的準備狀態、訊息、登入按鈕</summary>
+    [Fact]
+    public void GrokIsACliLikeTheOthers()
+    {
+        Assert.Equal(LLMProvider.Grok, LLMProviders.Parse("grok"));
+        Assert.Equal(("Grok（grok CLI）", "grok", true, "Grok", "Grok", "grokModel", "", false),
+            (LLMProvider.Grok.Label(), LLMProvider.Grok.CliName(), LLMProvider.Grok.IsCli(), LLMProvider.Grok.ShortLabel(), LLMProvider.Grok.CliProductName(),
+             LLMProvider.Grok.ModelKey(), LLMProvider.Grok.DefaultModel(), LLMProvider.Grok.UsesApiKey()));
+        var settings = AppSettings.InMemory();
+        var installed = false;
+        bool? loggedIn = null;
+        settings.HasTool = name => name == "grok" && installed;
+        settings.CliLoggedIn = p => p == LLMProvider.Grok ? loggedIn : null;
+        settings.Set(AppSettings.ProviderKey, "grok");
+        Assert.Equal((SummarizerProblemKind.NotInstalled, "這台電腦找不到 grok。沒有在用 Grok 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」"),
+            (settings.SummarizerProblem!.Kind, settings.SummarizerProblem.Message));
+        installed = true;
+        Assert.Null(settings.SummarizerProblem);
+        loggedIn = false;
+        Assert.Equal((SummarizerProblemKind.NotLoggedIn, "Grok 還沒登入，登入之後才能整理（終端機指令：grok login）。", "登入 Grok"),
+            (settings.SummarizerProblem!.Kind, settings.SummarizerProblem.Message, settings.SummarizerProblem.ActionTitle));
+        Assert.Equal("Grok 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：grok login）。", LLMException.NotLoggedIn("grok").Message);
+        Assert.Equal("Grok 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 API 或其他整理工具。", LLMException.CliLimited(LLMProvider.Grok, null, "").Message);
+    }
+
     /// <summary>Antigravity（agy CLI，R121、M§95）：跟另外兩個 CLI 一樣的準備狀態、訊息、登入按鈕（R121.2）</summary>
     [Fact]
     public void AntigravityIsACliLikeTheOthers()
@@ -168,8 +193,8 @@ public sealed class ServicesTests : IDisposable
         Assert.Equal("", LLMProvider.Antigravity.DefaultModel());   // 不填用 agy 自己的預設（R121.6）
         Assert.False(LLMProvider.Antigravity.UsesApiKey());
         // 選單的順序：Codex 後面（同 Mac 的 allCases）
-        Assert.Equal(["claude", "codex", "antigravity", "anthropic"], LLMProviders.All.Take(4).Select(p => p.Code()));
-        Assert.Equal(["claude", "codex", "agy"], LLMProviders.All.Select(p => p.CliName()).OfType<string>());
+        Assert.Equal(["claude", "codex", "antigravity", "grok", "anthropic"], LLMProviders.All.Take(5).Select(p => p.Code()));
+        Assert.Equal(["claude", "codex", "agy", "grok"], LLMProviders.All.Select(p => p.CliName()).OfType<string>());
         Assert.Equal("Claude Code", LLMProvider.Claude.CliProductName());
 
         var settings = AppSettings.InMemory();
@@ -1425,7 +1450,7 @@ public sealed class ServicesTests : IDisposable
         // 只有 Windows 送的（R176.10）：在這台電腦轉的 9 秒，沒有顯示卡
         Assert.Equal(9, (int)counted["accel"]!["none"]!);
         Assert.True(counted.Remove("accel") && counted.Remove("cloudSpeed"));
-        Assert.Equal("""{"cloudOffer":{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0},"diarizationRuns":1,"engines":{"breeze":9,"builtin":0,"qwen":0,"server":0,"whisperJa":0},"importedSeconds":9,"meetingLanguages":{"en":0,"ja":0,"zh":1},"meetingsImported":1,"meetingsRecorded":0,"questionsAsked":0,"recordedSeconds":0,"review":{"answered":0,"confirmed":0,"skipped":0},"shares":{"imported":0,"linkImported":0,"shared":0,"stopped":0},"summarizer":{"antigravity":0,"api":1,"claudeCode":0,"codex":0,"enterprise":0,"local":0},"transcribedSeconds":9,"updates":{"checkFailed":0,"failed":0,"failedBusy":0,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":0,"prompted":0,"started":0}}""",
+        Assert.Equal("""{"cloudOffer":{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0},"diarizationRuns":1,"engines":{"breeze":9,"builtin":0,"qwen":0,"server":0,"whisperJa":0},"importedSeconds":9,"meetingLanguages":{"en":0,"ja":0,"zh":1},"meetingsImported":1,"meetingsRecorded":0,"questionsAsked":0,"recordedSeconds":0,"review":{"answered":0,"confirmed":0,"skipped":0},"shares":{"imported":0,"linkImported":0,"shared":0,"stopped":0},"summarizer":{"antigravity":0,"api":1,"claudeCode":0,"codex":0,"enterprise":0,"grok":0,"local":0},"transcribedSeconds":9,"updates":{"checkFailed":0,"failed":0,"failedBusy":0,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":0,"prompted":0,"started":0}}""",
             counted.ToJsonString());
     }
 

@@ -4,7 +4,7 @@ using Shiyin.Platform;
 
 namespace Shiyin.App;
 
-/// <summary>Claude Code、Codex、Antigravity 的登入狀態與重新登入（同 Mac 的 CLILogin，design-windows §10、§11.54）</summary>
+/// <summary>Claude Code、Codex、Antigravity、Grok 的登入狀態與重新登入（同 Mac 的 CLILogin，design-windows §10、§11.54、§11.105）</summary>
 public static class CliLogin
 {
     static ToolCommand? Tool(LLMProvider provider) =>
@@ -73,7 +73,7 @@ public static class CliLogin
             return;
         }
         // agy 沒有登入的子指令：直接開 agy（第一次會問配色、信任資料夾，接著在瀏覽器登入，M§95.3）
-        Shell.OpenLoginTerminal(tool, provider switch { LLMProvider.Codex => ["login"], LLMProvider.Antigravity => [], _ => ["auth", "login"] });
+        Shell.OpenLoginTerminal(tool, provider switch { LLMProvider.Codex or LLMProvider.Grok => ["login"], LLMProvider.Antigravity => [], _ => ["auth", "login"] });
         host.Notifier.Notice(provider == LLMProvider.Antigravity ? AgyLoginIntro
             : L.F("拾音：正在打開瀏覽器登入 %@。登入完成後，回到拾音按「重試」或「測試整理工具」。", provider.ShortLabel()));
     }

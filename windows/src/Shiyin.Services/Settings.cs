@@ -349,7 +349,7 @@ public sealed class AppSettings
     public Func<string, bool> HasTool { get; set; } = _ => true;
     /// <summary>認證管理員有沒有這個 key（只看有沒有，不讀出來）；沒給當作有</summary>
     public Func<string, bool> HasKey { get; set; } = _ => true;
-    /// <summary>claude、codex、agy 的登入狀態快取（App 的 CliLogin 給）；null 是還沒查或看不出來，當作準備好</summary>
+    /// <summary>claude、codex、agy、grok 的登入狀態快取（App 的 CliLogin 給）；null 是還沒查或看不出來，當作準備好</summary>
     public Func<LLMProvider, bool?> CliLoggedIn { get; set; } = _ => null;
     /// <summary>存或刪 key 的次數（只在記憶體）：整理工具設定的指紋，換了 key 就解除暫停</summary>
     public int KeyGeneration { get; private set; }
@@ -403,7 +403,7 @@ public sealed class AppSettings
             switch (provider)
             {
                 case LLMProvider.None: return new(SummarizerProblemKind.Off, provider);
-                case LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity:
+                case LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity or LLMProvider.Grok:
                     if (!HasTool(provider.CliName()!)) return new(SummarizerProblemKind.NotInstalled, provider);
                     if (CliLoggedIn(provider) == false) return new(SummarizerProblemKind.NotLoggedIn, provider);
                     break;

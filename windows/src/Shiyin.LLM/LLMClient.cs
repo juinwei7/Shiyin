@@ -7,7 +7,7 @@ using Shiyin.Notes;
 namespace Shiyin.LLM;
 
 /// <summary>Enterprise：公司的企業伺服器（R51、M§36.3），選單一直有（D124），模型由公司的後台設定</summary>
-public enum LLMProvider { Claude, Codex, Antigravity, Anthropic, OpenAI, Gemini, OpenAICompatible, Enterprise, None }
+public enum LLMProvider { Claude, Codex, Antigravity, Grok, Anthropic, OpenAI, Gemini, OpenAICompatible, Enterprise, None }
 
 public static class LLMProviders
 {
@@ -19,6 +19,7 @@ public static class LLMProviders
         LLMProvider.Claude => "claude",
         LLMProvider.Codex => "codex",
         LLMProvider.Antigravity => "antigravity",
+        LLMProvider.Grok => "grok",
         LLMProvider.Anthropic => "anthropic",
         LLMProvider.OpenAI => "openai",
         LLMProvider.Gemini => "gemini",
@@ -34,6 +35,7 @@ public static class LLMProviders
         LLMProvider.Claude => L.T("Claude（claude CLI）"),
         LLMProvider.Codex => L.T("Codex（codex CLI）"),
         LLMProvider.Antigravity => L.T("Antigravity（agy CLI）"),
+        LLMProvider.Grok => L.T("Grok（grok CLI）"),
         LLMProvider.Anthropic => "Anthropic API",
         LLMProvider.OpenAI => "OpenAI API",
         LLMProvider.Gemini => "Gemini API",
@@ -49,17 +51,19 @@ public static class LLMProviders
         LLMProvider.Claude => "Claude",
         LLMProvider.Codex => "Codex",
         LLMProvider.Antigravity => "Antigravity",
+        LLMProvider.Grok => "Grok",
         LLMProvider.OpenAICompatible or LLMProvider.None => p.Label(),
         LLMProvider.Enterprise => ServerNames.Named(L.T("公司的模型"), L.T("拾音雲端")),
         _ => p.Label(),
     };
 
-    /// <summary>使用者自己安裝、登入的命令列工具（claude、codex、agy）的執行檔名稱；API、公司、不整理是 null（同 Mac 的 cliName）</summary>
+    /// <summary>使用者自己安裝、登入的命令列工具（claude、codex、agy、grok）的執行檔名稱；API、公司、不整理是 null（同 Mac 的 cliName）</summary>
     public static string? CliName(this LLMProvider p) => p switch
     {
         LLMProvider.Claude => "claude",
         LLMProvider.Codex => "codex",
         LLMProvider.Antigravity => "agy",
+        LLMProvider.Grok => "grok",
         _ => null,
     };
     public static bool IsCli(this LLMProvider p) => p.CliName() is not null;
@@ -155,11 +159,12 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
         // 只有 Claude 桌面版：說明要另外裝 Claude Code（R56.3）
         LLMErrorKind.NotInstalled when detail == "claude" && DesktopApps.HasClaude() =>
             L.T("這台電腦找不到 Claude Code（命令列版）。Claude 桌面版不能直接用，請到設定 → 整理工具照說明安裝 Claude Code；或改用 API（填 API key）、選「不整理」"),
-        // 一般使用者不知道什麼是指令：說清楚是給已經在用 Claude Code（Codex、Antigravity）的人，沒有的話改用 API（R35.4）
+        // 一般使用者不知道什麼是指令：說清楚是給已經在用 Claude Code（Codex、Antigravity、Grok）的人，沒有的話改用 API（R35.4）
         LLMErrorKind.NotInstalled => detail switch
         {
             "codex" => L.T("這台電腦找不到 codex。沒有在用 Codex 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」"),
             "agy" => L.T("這台電腦找不到 agy。沒有在用 Antigravity 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」"),
+            "grok" => L.T("這台電腦找不到 grok。沒有在用 Grok 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」"),
             _ => L.T("這台電腦找不到 claude。沒有在用 Claude Code 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」"),
         },
         // 用桌面版附的 codex：到那個 app 登入（R55.3）
@@ -169,6 +174,7 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
         {
             "codex" => L.T("Codex 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：codex login）。"),
             "agy" => L.T("Antigravity 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：agy）。"),
+            "grok" => L.T("Grok 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：grok login）。"),
             _ => L.T("Claude Code 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：claude auth login）。"),
         },
         LLMErrorKind.MissingKey => L.F("還沒有填 %@ 的 API key，請到設定 → 整理工具填寫", detail),
@@ -207,6 +213,7 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
         {
             LLMProvider.Codex => L.T("Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。"),
             LLMProvider.Antigravity => L.T("Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。"),
+            LLMProvider.Grok => L.T("Grok 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 API 或其他整理工具。"),
             _ => L.T("Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。"),
         };
         return Limited(Lines(advice, (resetsAt is { } date ? ResetText(date, DateTimeOffset.Now) : null) ?? ToolMessage(provider, message)));
@@ -318,7 +325,7 @@ public interface IEnterpriseAccess
     bool StreamsLlm => false;
 }
 
-/// <summary>找外部程式（claude、codex、agy），找不到回傳 null（design-windows §10）</summary>
+/// <summary>找外部程式（claude、codex、agy、grok），找不到回傳 null（design-windows §10）</summary>
 public interface IToolLocator
 {
     ToolCommand? Find(string name);
@@ -336,14 +343,14 @@ public interface ILLMBackend
     Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel);
 
     /// <summary>同 GenerateJson，回答邊產生邊顯示（M§136.1）：onPartial 收到「到目前為止的 JSON 原文」（整段），哪個執行緒都可能。
-    /// 預設直接呼叫 GenerateJson、不會有 onPartial（Codex、Antigravity、Gemini；企業伺服器在伺服器支援時才串流，R161.9）</summary>
+    /// 預設直接呼叫 GenerateJson、不會有 onPartial（Codex、Antigravity、Grok、Gemini；企業伺服器在伺服器支援時才串流，R161.9）</summary>
     Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
         GenerateJson(system, prompt, format, cancel);
 
     /// <summary>可用的模型，給設定頁選；不支援或失敗回空陣列</summary>
     Task<List<string>> ListModels(CancellationToken cancel);
 
-    /// <summary>同 ListModels，帶名稱和建議：Claude Code、Codex 有（R179），其他的名稱就是代號</summary>
+    /// <summary>同 ListModels，帶名稱和建議：Claude Code、Codex（R179）、Grok 有，其他的名稱就是代號</summary>
     async Task<List<LLMModelChoice>> ListChoices(CancellationToken cancel) =>
         [.. (await ListModels(cancel)).Select(id => new LLMModelChoice(id, id))];
 }
@@ -423,6 +430,7 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
         LLMProvider.Claude => new ClaudeCli(this, model),
         LLMProvider.Codex => new CodexCli(this, model),
         LLMProvider.Antigravity => new AgyCli(this, model),
+        LLMProvider.Grok => new GrokCli(this, model),
         LLMProvider.Anthropic => new AnthropicApi(this, model.Length == 0 ? provider.DefaultModel() : model),
         LLMProvider.OpenAI => new OpenAIApi(this, model.Length == 0 ? provider.DefaultModel() : model),
         LLMProvider.Gemini => new GeminiApi(this, model.Length == 0 ? provider.DefaultModel() : model),

@@ -1965,3 +1965,15 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **搜尋**：一項都對不上時，導覽裡一行「找不到「…」」（`NavigationViewItemHeader`，放在 `MenuItems` 最後）。
 - **「把會議存到雲端」按了取消**：開關留在開啟，看起來像打開了，其實沒有。取消時沒有東西變，`RefreshCounts` 不通知畫面，那一頁沒有重畫（虛擬機重現，加了「沒變就不通知」之後一直都有；Mac 沒有這個問題）。取消時自己重畫那一頁。
 - 驗證（2026-12-31，虛擬機，UI Automation、真的滑鼠和按鍵）：每個開關關了再開、選單換過再換回，跟 `settings.json` 對；以前只關掉一部分的（標記重點、會議結束、檢查可能聽錯的字）照舊、寫得出來、「全部打開」；選了鏡像、同意過從網址匯入的看得到，改回官方、撤回同意之後收起來；錄音中三組快捷鍵、關掉馬上放、只關標記重點的只有兩組、停止後剩一組；↑↓ 換選單、空白鍵按開關、按「全部打開」之後焦點停在原來的地方；快捷鍵被別的程式佔走時寫出來、放掉之後再打開這一頁就拿回來；有認識的人時的重錄、刪除、全部刪除；匿名使用統計的視窗；接假的雲端看帳號頁。淺色、深色、對比主題、中文、英文、900 和 720 寬、720×500 都截圖看過。
+
+### 11.105 整理工具：Grok（grok CLI）（R185，M§154、D307、D308）
+
+行為、參數、環境變數、失敗的代號同 M§154；以下是 Windows 的做法和不一樣的地方。
+
+- **找 grok**（`WindowsToolLocator.Grok`）：官方安裝程式放在 `%USERPROFILE%\.grok\bin\grok.exe`，沒有再找 PATH、WinGet 的 Links（`xAI.GrokBuild`）裡的 `grok.exe`。npm 上有別人做的同名指令，裝出來的是 `.cmd`，只找 exe 就不會認錯（Mac 只認 `~/.grok/bin`）。
+- **呼叫**（`Shiyin.LLM/GrokCli.cs`）：參數用 `ArgumentList`，兩個提示詞是 UTF-8（沒有 BOM）的暫存檔，標準輸入關著。暫存資料夾是 `SHIYIN_HOME\tmp\<guid>\`（`home\`、`workspace\`、兩個提示詞檔），用完整個刪掉。
+- **登入狀態、模型清單、失敗的原因**（`GrokStatus`）：`ProcessRunner.Talk` 跟 `grok agent stdio` 打招呼，問完就關掉標準輸入，3 秒還沒結束就結束整棵子程序樹。
+- **登入**：`Shell.OpenLoginTerminal(grok, ["login"])`，同 Codex。
+- **介面**：設定頁（「沒有安裝」、狀態那一列、登入按鈕、「選擇」、隱私說明）、引導的「其他」（裝了才有）、失敗橫幅的登入按鈕同 Mac。「這台 Mac」換成「這台電腦」的三條在 `Windows.xcstrings`。
+- **DEBUG**：`--set debugNoCli=YES` 也當成沒有 grok；`state` 的 `tools.grok`、`summarizer` 的 `loggedIn.grok`；`loginrefresh` 也查 grok。
+- **測試**：`GrokCliTests`（參數、環境變數跟 Mac 的原始碼比對、結果和代號的讀法、假的 grok 走一遍）、`ServicesTests.GrokIsACliLikeTheOthers`。

@@ -2,7 +2,7 @@ using Shiyin.Localization;
 
 namespace Shiyin.LLM;
 
-/// <summary>CLI（claude、codex、agy）跑完沒有給結果（R180、M§149.1，同 Mac 的 CLIAttemptFailure）。
+/// <summary>CLI（claude、codex、agy、grok）跑完沒有給結果（R180、M§149.1，同 Mac 的 CLIAttemptFailure）。
 /// 原因只照固定的代號認；工具自己的訊息只附給使用者看，不拿來判斷</summary>
 sealed class CliAttemptException(FailureCause cause) : Exception
 {

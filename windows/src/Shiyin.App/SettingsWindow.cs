@@ -441,7 +441,7 @@ public sealed class SettingsWindow : Window
     {
         var provider = S.Provider;
         var column = Ui.Column(14);
-        // 選單顯示實際用的整理工具；這台電腦沒有 claude、codex、agy 時多「之後再設定」，選它等於清掉設定（R35.3、M§19.6）
+        // 選單顯示實際用的整理工具；這台電腦沒有 claude、codex、agy、grok 時多「之後再設定」，選它等於清掉設定（R35.3、M§19.6）
         // 沒安裝的 CLI 不能選（R45.3）；目前選的就是它時照樣顯示
         bool Missing(LLMProvider p) => p.CliName() is { } name && !S.HasTool(name);
         // 公司、拾音雲端：登入了、伺服器有提供整理才出現（R51.1、R136.6、M D124；登入在「帳號」那一頁）
@@ -494,6 +494,7 @@ public sealed class SettingsWindow : Window
                     {
                         status.Text = provider == LLMProvider.Codex ? L.T("這台電腦沒有安裝 codex：沒有在用 Codex 的話，請改選 API")
                             : provider == LLMProvider.Antigravity ? L.T("這台電腦沒有安裝 agy：沒有在用 Antigravity 的話，請改選 API")
+                            : provider == LLMProvider.Grok ? L.T("這台電腦沒有安裝 grok：沒有在用 Grok 的話，請改選 API")
                             : claudeHint ? L.T("這台電腦沒有安裝 Claude Code（命令列版），安裝方法在下面")
                             : L.T("這台電腦沒有安裝 claude：沒有在用 Claude Code 的話，請改選 API");
                         if (userInitiated) Show();
@@ -615,7 +616,7 @@ public sealed class SettingsWindow : Window
                 LLMProvider.OpenAICompatible => OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is not null,
                 LLMProvider.Enterprise => host.Enterprise.IsSignedIn,
                 // CLI 的模型清單問它自己（R121.6、R179）
-                LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity => S.HasTool(provider.CliName()!),
+                LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity or LLMProvider.Grok => S.HasTool(provider.CliName()!),
                 _ => provider.UsesApiKey() && host.Keys.Exists(provider.KeyAccount()),
             };
             if (CanList() || provider == LLMProvider.OpenAICompatible)
@@ -814,6 +815,7 @@ public sealed class SettingsWindow : Window
         LLMProvider.Codex or LLMProvider.OpenAI => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 OpenAI。錄音檔不會送出。"),
         LLMProvider.Gemini => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Google（Gemini）。錄音檔不會送出。"),
         LLMProvider.Antigravity => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Google（Antigravity）。錄音檔不會送出。"),
+        LLMProvider.Grok => L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 xAI（Grok）。錄音檔不會送出。"),
         // 送到公司的伺服器，再由公司設定的模型整理（R51.4、M§36.5）；拾音雲端另一句（R136.9）
         LLMProvider.Enterprise when host.Enterprise.IsCloud =>
             L.T("整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到拾音雲端整理，不會留著。錄音檔不會因為整理而送出。"),

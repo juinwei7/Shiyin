@@ -690,15 +690,17 @@ public static partial class ControlPipe
                         ["claude"] = CliLogin.Cached(LLMProvider.Claude) is { } c ? (c ? "yes" : "no") : "unknown",
                         ["codex"] = CliLogin.Cached(LLMProvider.Codex) is { } x ? (x ? "yes" : "no") : "unknown",
                         ["antigravity"] = CliLogin.Cached(LLMProvider.Antigravity) is { } a ? (a ? "yes" : "no") : "unknown",
+                        ["grok"] = CliLogin.Cached(LLMProvider.Grok) is { } g ? (g ? "yes" : "no") : "unknown",
                     },
                 };
             }
-            case "loginrefresh":   // 重新查 claude、codex、agy 的登入狀態
+            case "loginrefresh":   // 重新查 claude、codex、agy、grok 的登入狀態
                 host.Post(async () =>
                 {
                     await CliLogin.Refresh(LLMProvider.Claude);
                     await CliLogin.Refresh(LLMProvider.Codex);
                     await CliLogin.Refresh(LLMProvider.Antigravity);
+                    await CliLogin.Refresh(LLMProvider.Grok);
                 });
                 return Ok;
             case "llmurl" when args.Length > 2 && LLMProviders.Parse(args[1]) is { } provider: host.Llm.BaseUrlOverrides[provider] = args[2]; return Ok;
@@ -930,12 +932,13 @@ public static partial class ControlPipe
             ["modelConnectivityFailed"] = host.Models.ConnectivityFailed,
             ["transcriptionEngine"] = host.Settings.TranscriptionEngine,
             ["provider"] = host.Settings.Provider.Code(),
-            // 找到的 claude、codex、agy：使用者自己裝的，或桌面版附的（M§37.4、design-windows §10）
+            // 找到的 claude、codex、agy、grok：使用者自己裝的，或桌面版附的（M§37.4、design-windows §10）
             ["tools"] = new JsonObject
             {
                 ["claude"] = ToolState(host.Tools.Find("claude")),
                 ["codex"] = ToolState(host.Tools.Find("codex")),
                 ["agy"] = ToolState(host.Tools.Find("agy")),
+                ["grok"] = ToolState(host.Tools.Find("grok")),
                 ["claudeDesktop"] = DesktopApps.HasClaude(),
             },
             ["enterprise"] = new JsonObject

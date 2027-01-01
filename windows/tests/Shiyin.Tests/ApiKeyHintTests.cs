@@ -105,7 +105,7 @@ public sealed class ApiKeyHintTests
     [Fact]
     public void ToolsWithoutAKeyAreQuiet()
     {
-        foreach (var provider in new[] { LLMProvider.Claude, LLMProvider.Codex, LLMProvider.Antigravity, LLMProvider.Enterprise, LLMProvider.None })
+        foreach (var provider in new[] { LLMProvider.Claude, LLMProvider.Codex, LLMProvider.Antigravity, LLMProvider.Grok, LLMProvider.Enterprise, LLMProvider.None })
             Assert.Null(Message("sk-ant-api03-abcdef", provider, Groq));
     }
 

@@ -41,6 +41,7 @@ public sealed class SettingsPagesTests
         Assert.Equal(["ai"], SettingsPages.Find("mcp"));
         Assert.Equal(["provider", "ai"], SettingsPages.Find("Codex"));
         Assert.Equal(["provider"], SettingsPages.Find("antigravity"));
+        Assert.Equal(["provider"], SettingsPages.Find("grok"));
         Assert.Equal(["models"], SettingsPages.Find("顯示卡"));
         Assert.Equal(["general"], SettingsPages.Find("介面語言"));
         Assert.Equal(["general"], SettingsPages.Find("關於"));

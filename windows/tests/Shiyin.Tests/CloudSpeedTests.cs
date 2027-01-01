@@ -153,7 +153,7 @@ public class CloudSpeedTests
     {
         Assert.False(OnboardingProvider.SkipTurnsOff(null, null));
         Assert.False(OnboardingProvider.SkipTurnsOff(null, LLMProvider.None));
-        foreach (var cli in new[] { LLMProvider.Claude, LLMProvider.Codex, LLMProvider.Antigravity }) Assert.True(OnboardingProvider.SkipTurnsOff(null, cli));
+        foreach (var cli in new[] { LLMProvider.Claude, LLMProvider.Codex, LLMProvider.Antigravity, LLMProvider.Grok }) Assert.True(OnboardingProvider.SkipTurnsOff(null, cli));
         foreach (var chosen in Enum.GetValues<LLMProvider>())
         {
             Assert.True(OnboardingProvider.SkipTurnsOff(chosen, null));

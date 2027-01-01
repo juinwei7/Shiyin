@@ -191,7 +191,7 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) return;
-            // 回到前景時更新 claude、codex、agy 的登入狀態（使用者可能剛在終端機登入，M§34.1）
+            // 回到前景時更新 claude、codex、agy、grok 的登入狀態（使用者可能剛在終端機登入，M§34.1）
             _ = CliLogin.RefreshIfStale();
             // 回到前景時查新的分享（R125.5、M§99.4）
             _ = host.Controller.RefreshSharedWithMe();

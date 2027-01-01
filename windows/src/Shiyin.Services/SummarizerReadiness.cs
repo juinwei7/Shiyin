@@ -22,6 +22,7 @@ public sealed record SummarizerProblem(SummarizerProblemKind Kind, LLMProvider P
         {
             LLMProvider.Codex => L.T("Codex 還沒登入，登入之後才能整理（終端機指令：codex login）。"),
             LLMProvider.Antigravity => L.T("Antigravity 還沒登入，登入之後才能整理（終端機指令：agy）。"),
+            LLMProvider.Grok => L.T("Grok 還沒登入，登入之後才能整理（終端機指令：grok login）。"),
             _ => L.T("Claude Code 還沒登入，登入之後才能整理（終端機指令：claude auth login）。"),
         },
         SummarizerProblemKind.MissingKey => L.F("還沒有填 %@ 的 API key，請到設定 → 整理工具填寫", Provider.ShortLabel()),

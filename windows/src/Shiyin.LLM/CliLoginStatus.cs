@@ -33,6 +33,8 @@ public sealed record CliLoginStatus(bool LoggedIn, string Detail)
                     if (!codex.Succeeded) return await CodexStatus.NeedsLogin(runner, tool, cancel) ? new(false, "") : null;
                     // 印出來的那一行（stdout 或 stderr）只拿來顯示
                     return new(true, (codex.Stdout + "\n" + codex.Stderr).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "");
+                case LLMProvider.Grok:
+                    return await GrokStatus.LoggedIn(runner, tool, http, cancel) is { } signedIn ? new(signedIn, "") : null;
                 default:
                     // agy login --status 的結束代碼：0 已登入；1 沒登入，連不到時也是 1（M§95.3）
                     var agy = await Run("login", "--status");

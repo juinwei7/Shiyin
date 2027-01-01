@@ -185,12 +185,12 @@ public static class OtherWindows
             LLMProvider.Claude or LLMProvider.Anthropic => "claude",
             LLMProvider.Codex or LLMProvider.OpenAI => "chatgpt",
             LLMProvider.Antigravity or LLMProvider.Gemini => "gemini",
-            LLMProvider.OpenAICompatible => "other",
+            LLMProvider.Grok or LLMProvider.OpenAICompatible => "other",
             _ => "none",
         };
 
-    /// <summary>第二段的選項：每個一行寫要不要錢（D111）；這台電腦有 claude、codex、agy 時才列 CLI</summary>
-    static List<OnboardingProvider.Option> ProviderOptions(AppHost host, string usual, bool hasClaude, bool hasCodex, bool hasAgy)
+    /// <summary>第二段的選項：每個一行寫要不要錢（D111）；這台電腦有 claude、codex、agy、grok 時才列 CLI</summary>
+    static List<OnboardingProvider.Option> ProviderOptions(AppHost host, string usual, bool hasClaude, bool hasCodex, bool hasAgy, bool hasGrok)
     {
         // 沒有對應的 CLI、還沒登入時，API 上面多「拾音雲端」（R177.2）
         List<OnboardingProvider.Option> Cloud(bool hasCli) =>
@@ -225,7 +225,14 @@ public static class OtherWindows
                 list.Add(new(LLMProvider.Gemini, L.T("Gemini API"), api));
                 return list;
             }
-            case "other": return [new(LLMProvider.OpenAICompatible, L.T("OpenAI 相容 API"), L.T("Groq、OpenRouter、Ollama、LM Studio；網址和 key 到設定填"))];
+            case "other":
+            {
+                var list = new List<OnboardingProvider.Option>();
+                // 裝了 grok 才有（R185.1）
+                if (hasGrok) list.Add(new(LLMProvider.Grok, L.T("Grok（這台電腦已經裝了 grok CLI）"), L.T("用你的 Grok 帳號，不另外收費（有用量額度）")));
+                list.Add(new(LLMProvider.OpenAICompatible, L.T("OpenAI 相容 API"), L.T("Groq、OpenRouter、Ollama、LM Studio；網址和 key 到設定填")));
+                return list;
+            }
             default: return [new(LLMProvider.None, L.T("不整理，只要逐字稿"), L.T("隨時可以到設定選"))];
         }
     }
@@ -249,14 +256,16 @@ public static class OtherWindows
         var hasClaude = host.Tools.Find("claude") is not null;
         var hasCodex = host.Tools.Find("codex") is not null;
         var hasAgy = host.Tools.Find("agy") is not null;
-        // 沒選過時自動選到的 CLI：claude、codex、agy 的順序（R35.1、R121.3）
-        LLMProvider? detected = hasClaude ? LLMProvider.Claude : hasCodex ? LLMProvider.Codex : hasAgy ? LLMProvider.Antigravity : null;
+        var hasGrok = host.Tools.Find("grok") is not null;
+        // 沒選過時自動選到的 CLI：claude、codex、agy、grok 的順序（R35.1、R121.3、R185.2）
+        LLMProvider? detected = hasClaude ? LLMProvider.Claude : hasCodex ? LLMProvider.Codex : hasAgy ? LLMProvider.Antigravity
+            : hasGrok ? LLMProvider.Grok : null;
         var stored = settings.DebugProvider ?? settings.ChosenProvider;
         // 登入了拾音雲端、雲端有提供整理：排第一個（R136.6）
         var cloudLlm = host.Enterprise.Kind == EnterpriseKind.Cloud && host.Enterprise.Account?.Llm == true;
         var chosenUsual = step.Usual ?? GuessedUsual(stored, detected, cloudLlm);
         if (chosenUsual == "cloud" && !cloudLlm) chosenUsual = GuessedUsual(stored == LLMProvider.Enterprise ? null : stored, detected, false);
-        var options = ProviderOptions(host, chosenUsual, hasClaude, hasCodex, hasAgy);
+        var options = ProviderOptions(host, chosenUsual, hasClaude, hasCodex, hasAgy, hasGrok);
         // 還沒選第二段時顯示設定裡的（沒選過就是自動選到的 CLI）；沒選過也沒有 CLI 時不選（不是「不整理」）
         // 選的已經不在這幾個選項裡（登入、登出了雲端）：照設定裡的顯示（同 Mac）
         LLMProvider? Offered(LLMProvider? provider) => options.Any(o => o.Provider == provider) ? provider : null;
@@ -298,7 +307,7 @@ public static class OtherWindows
                     Pick(host, step, null);
                     render();
                 }
-                else if (OnboardingProvider.Automatic(ProviderOptions(host, code, hasClaude, hasCodex, hasAgy)) is { } first) Choose(first.Provider);
+                else if (OnboardingProvider.Automatic(ProviderOptions(host, code, hasClaude, hasCodex, hasAgy, hasGrok)) is { } first) Choose(first.Provider);
             }));
         };
         Reuse.SameAll(segments, "onboarding.usual");   // 重畫後焦點在同一項，方向鍵可以接著按（design-windows §11.91）
@@ -419,7 +428,7 @@ public static class OtherWindows
                 settings.Set(AppSettings.ProviderKey, provider.Code());
                 render();
                 break;
-            case LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity:
+            case LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity or LLMProvider.Grok:
                 step.State = ProviderSetup.CheckingLogin;
                 render();
                 var status = await CliLogin.Refresh(provider);
