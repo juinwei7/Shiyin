@@ -361,8 +361,7 @@ struct AntigravityCLI: LLMBackend {
     /// stream-json 的一行使用者訊息。agy 沒有系統提示詞參數，放在前面；--json-schema 只在最後整理格式，
     /// 不在提示詞裡寫出 schema 時第一輪會自己發明格式（實測），所以照 OpenAI 相容 API 的退回做法把 schema 也寫進去（D24）
     static func message(system: String, prompt: String, schema: String) throws -> Data {
-        let text = system + "\n\n" + prompt
-            + "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n" + schema  // l10n-skip
+        let text = system + "\n\n" + prompt + LLMClient.OutputFormat.instruction + schema
         let line: [String: Any] = ["event": "user", "message": ["content": text]]
         return try JSONSerialization.data(withJSONObject: line) + Data("\n".utf8)
     }
@@ -402,8 +401,8 @@ struct AntigravityCLI: LLMBackend {
 
     /// 回應裡第一個完整的 JSON 物件。agy 1.6.4 用 strict 時連它自己交結構化結果的 Finish 也擋掉：沒有 structured_output，
     /// response 是模型的回答後面再接一份 Finish 的內容，取第一個 { 到最後一個 } 會把兩份黏在一起（design §95.1）。
-    /// 括號沒有收完（被截斷）是 nil，不拿裡面的小物件充數
-    static func firstJSONObject(in text: String) -> Data? {
+    /// 括號沒有收完（被截斷）是 nil，不拿裡面的小物件充數；空的 {} 不算（說明文字裡提到的，拿它當結果會存成空白的紀錄）
+    nonisolated static func firstJSONObject(in text: String) -> Data? {
         let bytes = Array(text.utf8)
         var next = 0
         while let start = bytes[next...].firstIndex(of: UInt8(ascii: "{")) {
@@ -422,7 +421,7 @@ struct AntigravityCLI: LLMBackend {
             }
             guard let end else { return nil }
             let data = Data(bytes[start...end])
-            if (try? JSONSerialization.jsonObject(with: data)) is [String: Any] { return data }
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], !object.isEmpty { return data }
             next = end + 1
         }
         return nil

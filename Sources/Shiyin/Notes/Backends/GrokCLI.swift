@@ -22,7 +22,8 @@ struct GrokCLI: LLMBackend {
         })
     }
 
-    private func attempt(_ exe: URL, system: String, prompt: String, format: LLMClient.OutputFormat, effort: String?,
+    /// limited：帶 `--json-schema`，由伺服器限制輸出的格式
+    private func attempt(_ exe: URL, system: String, prompt: String, format: LLMClient.OutputFormat, effort: String?, limited: Bool = true,
                          onStart: (Subprocess) -> Void) async throws -> Data {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -32,23 +33,32 @@ struct GrokCLI: LLMBackend {
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
         // 提示詞用檔案，不放在命令列參數（R185.4）；grok 有 --prompt-file 時不讀標準輸入
         let systemFile = dir.appendingPathComponent("system.txt"), promptFile = dir.appendingPathComponent("prompt.txt")
-        try system.write(to: systemFile, atomically: true, encoding: .utf8)
+        // 格式也寫進提示詞：用訂閱的帳號，伺服器不一定照 --json-schema 限制（design §154.1）
+        try (system + LLMClient.OutputFormat.instruction + format.schema).write(to: systemFile, atomically: true, encoding: .utf8)
         try prompt.write(to: promptFile, atomically: true, encoding: .utf8)
-        let process = Subprocess(exe, Self.arguments(system: systemFile.path, prompt: promptFile.path, schema: format.schema, model: model, effort: effort),
+        let process = Subprocess(exe, Self.arguments(system: systemFile.path, prompt: promptFile.path, schema: limited ? format.schema : nil,
+                                                       model: model, effort: effort),
                                  environment: Self.environment(home: home.path), directory: workspace)
         onStart(process)
         let result = try await process.run(timeout: LLMClient.timeout)
-        let answer = Self.answer(result.stdout)
+        let answer = Self.answer(result.stdout), turn = Self.turn(home)
         if let output = answer.output { return output }
-        throw Self.failure(result, answer: answer, turn: Self.turn(home), model: model)
+        // 400、422：可能是伺服器不收格式的限制，不看訊息，不帶限制再送一次就知道（同 §149.3）
+        if limited, let status = turn?.status, status == 400 || status == 422 {
+            return try await attempt(exe, system: system, prompt: prompt, format: format, effort: effort, limited: false, onStart: onStart)
+        }
+        throw Self.failure(result, answer: answer, turn: turn, model: model)
     }
 
     /// 只問一次就結束。工具先只留一個、再把它拿掉：模型收到 0 個工具（D307；`--tools ""` 沒有作用，search_tool、use_tool 是 MCP 的）
-    nonisolated static func arguments(system: String, prompt: String, schema: String, model: String, effort: String?) -> [String] {
-        ["--prompt-file", prompt, "--system-prompt-file", system, "--json-schema", schema, "--output-format", "json", "--verbatim",
-         "--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool", "--disable-web-search",
-         "--no-memory", "--no-subagents", "--no-plan", "--permission-mode", "dontAsk"]
-            + (model.isEmpty ? [] : ["-m", model]) + (effort.map { ["--effort", $0] } ?? [])
+    nonisolated static func arguments(system: String, prompt: String, schema: String?, model: String, effort: String?) -> [String] {
+        var arguments = ["--prompt-file", prompt, "--system-prompt-file", system, "--output-format", "json", "--verbatim",
+                         "--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool", "--disable-web-search",
+                         "--no-memory", "--no-subagents", "--no-plan", "--permission-mode", "dontAsk"]
+        if let schema { arguments += ["--json-schema", schema] }
+        if !model.isEmpty { arguments += ["-m", model] }
+        if let effort { arguments += ["--effort", effort] }
+        return arguments
     }
 
     /// 這次不要的功能（design §154.2）：更新、記憶、另外的小請求、統計；登入後對話預設可以同步到帳號，也關掉；其他工具的規則、外掛不帶
@@ -86,11 +96,12 @@ struct GrokCLI: LLMBackend {
         var output: Data?
         /// grok 自己的訊息
         var message: String?
-        /// 對話跑完了，只是內容不能用（跟 schema 不合）
+        /// 對話跑完了，只是內容不能用
         var finished = false
     }
 
-    /// 標準輸出是一個 JSON 物件：成功的有 structuredOutput；沒跑起來、失敗是 `{"type":"error","message":…}`
+    /// 標準輸出是一個 JSON 物件：照限制回的在 structuredOutput；伺服器沒照限制時結果在文字裡，常包著 ```json（同 agy，§95.1）；
+    /// 沒跑起來、失敗是 `{"type":"error","message":…}`
     nonisolated static func answer(_ stdout: Data) -> Answer {
         guard let object = try? JSONSerialization.jsonObject(with: stdout) as? [String: Any] else { return Answer() }
         let finished = object["type"] as? String != "error"
@@ -99,6 +110,7 @@ struct GrokCLI: LLMBackend {
            output is [String: Any] || output is [Any] {
             return Answer(output: try? JSONSerialization.data(withJSONObject: output), finished: true)
         }
+        if finished, let text = object["text"] as? String, let output = AntigravityCLI.firstJSONObject(in: text) { return Answer(output: output, finished: true) }
         let errors = (object["errors"] as? [Any])?.compactMap { $0 as? String }.joined(separator: " ")
         return Answer(message: [object["message"] as? String, errors].compactMap { $0 }.first { !$0.isEmpty }, finished: finished)
     }

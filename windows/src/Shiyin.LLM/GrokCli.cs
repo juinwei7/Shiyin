@@ -22,7 +22,8 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
             attempt: bare => Attempt(tool, system, prompt, format, bare ? null : effort, cancel), cancel);
     }
 
-    async Task<string> Attempt(ToolCommand tool, string system, string prompt, OutputFormat format, string? effort, CancellationToken cancel)
+    /// <summary>limited：帶 --json-schema，由伺服器限制輸出的格式</summary>
+    async Task<string> Attempt(ToolCommand tool, string system, string prompt, OutputFormat format, string? effort, CancellationToken cancel, bool limited = true)
     {
         var dir = TempDirectory.Create();
         try
@@ -33,25 +34,31 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
             Directory.CreateDirectory(workspace);
             // 提示詞用檔案，不放在命令列參數（R185.4）；grok 有 --prompt-file 時不讀標準輸入
             string systemFile = Path.Combine(dir, "system.txt"), promptFile = Path.Combine(dir, "prompt.txt");
-            await File.WriteAllTextAsync(systemFile, system, cancel);
+            // 格式也寫進提示詞：用訂閱的帳號，伺服器不一定照 --json-schema 限制（M§154.1）
+            await File.WriteAllTextAsync(systemFile, system + "\n\n" + OpenAICompatibleApi.SchemaInstruction + format.Schema, cancel);
             await File.WriteAllTextAsync(promptFile, prompt, cancel);
-            var result = await client.Runner.Run(Command(tool, home), Arguments(systemFile, promptFile, format.Schema, model, effort), "",
+            var result = await client.Runner.Run(Command(tool, home), Arguments(systemFile, promptFile, limited ? format.Schema : null, model, effort), "",
                 workspace, LLMClient.Timeout, cancel);
             var answer = ParseAnswer(result.Stdout);
-            return answer.Output ?? throw Failure(result, answer, FailedTurn(home), model);
+            if (answer.Output is { } output) return output;
+            var turn = FailedTurn(home);
+            // 400、422：可能是伺服器不收格式的限制，不看訊息，不帶限制再送一次就知道（同 M§149.3）
+            if (limited && turn?.Status is 400 or 422) return await Attempt(tool, system, prompt, format, effort, cancel, limited: false);
+            throw Failure(result, answer, turn, model);
         }
         finally { TempDirectory.Delete(dir); }
     }
 
     /// <summary>只問一次就結束。工具先只留一個、再把它拿掉：模型收到 0 個工具（D307；--tools "" 沒有作用，search_tool、use_tool 是 MCP 的）</summary>
-    internal static List<string> Arguments(string system, string prompt, string schema, string model, string? effort)
+    internal static List<string> Arguments(string system, string prompt, string? schema, string model, string? effort)
     {
         var args = new List<string>
         {
-            "--prompt-file", prompt, "--system-prompt-file", system, "--json-schema", schema, "--output-format", "json", "--verbatim",
+            "--prompt-file", prompt, "--system-prompt-file", system, "--output-format", "json", "--verbatim",
             "--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool", "--disable-web-search",
             "--no-memory", "--no-subagents", "--no-plan", "--permission-mode", "dontAsk",
         };
+        if (schema is not null) args.AddRange(["--json-schema", schema]);
         if (model.Length > 0) args.AddRange(["-m", model]);
         if (effort is not null) args.AddRange(["--effort", effort]);
         return args;
@@ -94,10 +101,11 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
             : Path.Combine(variable("GROK_HOME") is { Length: > 0 } home ? home
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".grok"), "auth.json");
 
-    /// <summary>Message：grok 自己的訊息；Finished：對話跑完了，只是內容不能用（跟 schema 不合）</summary>
+    /// <summary>Message：grok 自己的訊息；Finished：對話跑完了，只是內容不能用</summary>
     internal sealed record Answer(string? Output = null, string? Message = null, bool Finished = false);
 
-    /// <summary>標準輸出是一個 JSON 物件：成功的有 structuredOutput；沒跑起來、失敗是 {"type":"error","message":…}</summary>
+    /// <summary>標準輸出是一個 JSON 物件：照限制回的在 structuredOutput；伺服器沒照限制時結果在文字裡，常包著 ```json（同 agy，M§95.1）；
+    /// 沒跑起來、失敗是 {"type":"error","message":…}</summary>
     internal static Answer ParseAnswer(string stdout)
     {
         if (ModelList.Object(stdout) is not { } o) return new();
@@ -105,6 +113,7 @@ sealed class GrokCli(LLMClient client, string model) : ILLMBackend
         if (finished && o["is_error"]?.GetValueKind() != JsonValueKind.True
             && (o["structuredOutput"] ?? o["structured_output"]) is JsonObject or JsonArray)
             return new((o["structuredOutput"] ?? o["structured_output"])!.ToJsonString(), Finished: true);
+        if (finished && ModelList.Text(o["text"]) is { } text && AgyCli.FirstJsonObject(text) is { } written) return new(written, Finished: true);
         var errors = string.Join(" ", (o["errors"] as JsonArray ?? []).Select(ModelList.Text).OfType<string>());
         return new(Message: new[] { ModelList.Text(o["message"]), errors }.FirstOrDefault(m => !string.IsNullOrEmpty(m)), Finished: finished);
     }

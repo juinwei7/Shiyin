@@ -907,7 +907,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - **Core**：`StopTimer`（`Shiyin.Core`，同 Mac 的 `StopTimer`）：`Presets`、`Next`、`Parse`、`Label`、`Remaining`、`DefaultTime`，規則、字跟 Mac 相同；單元測試 `StopTimerTests` 用 M§84 的例子（沒有標準答案：時間的字串由各自的程式產生，兩邊寫同樣的例子）。
 - **錄音**：`Recorder.StopAt`（本機時間的 `DateTime?`）、`SetStopTimer(DateTime?)`（錄音中才有作用，觸發 `Changed`）；`Tick`（每 0.05 秒）先看 `StopAt`，到了就停止、`Result.Scheduled = true`，暫停中也停；停止時清掉。`AppController.TimerStopped`（會議 id、標題）→ `Notifier.TimerStopped`（「已到設定的時間，自動停止錄音」、內文是會議標題，點了打開那場；同 `MeetingEndStopped`）。
-- **時間到先倒數 30 秒**（R110.3、D192）：`Recorder.StopCountdown`（本機時間）、`StopTimerDue` 事件（背景執行緒）、`ContinueAfterStopTimer()`，規則同 Mac；`--set stopTimerCountdownSeconds=8`（DEBUG）。提醒照 §11.28 的分流：錄音島（`PromptState` 的 `Deadline`，訊息跟著島的計時器換秒數，按鈕「繼續錄」「停止並轉錄」）、島關掉時的通知（按鈕的 `shiyin:` 網址）、通知也關掉時的小視窗（`MeetingPromptWindow`，不倒數）；錄音畫面的提示列、系統匣的選單也寫「已到設定的時間，N 秒後停止錄音」和兩個按鈕。按鈕、選單改定時、錄音停了，都收起定時停止的提醒（會議的提醒不動）。
+- **時間到先倒數 30 秒**（R110.3、D192）：`Recorder.StopCountdown`（本機時間）、`StopTimerDue` 事件（背景執行緒）、`ContinueAfterStopTimer()`，規則同 Mac；`--set stopTimerCountdownSeconds=8`（DEBUG）。提醒照 §11.28 的分流：錄音島（`PromptState` 的 `Deadline`，訊息跟著島的計時器換秒數，按鈕「繼續錄」「停止並轉錄」）、島關掉時的通知（按鈕的 `shiyin:` 網址）、通知也關掉時的小視窗（`MeetingPromptWindow`，秒數跟著倒數）；錄音畫面的提示列、系統匣的選單也寫「已到設定的時間，N 秒後停止錄音」和兩個按鈕。按鈕、選單改定時、錄音停了，都收起定時停止的提醒（會議的提醒不動）。
 - **錄音畫面**：計時右邊一個 `DropDownButton`（同麥克風那個的樣子，碼錶圖示 `\uE916` 加「定時停止」，設定了寫「15:30 停止」；無障礙名稱設定了時是「15:30 自動停止錄音」；滑過提示寫還有多久，字變了才重設），放在計時那一組（不會被截掉；音量條那欄照舊先截），`MenuFlyout` 打開時才列（`StopTimerMenu.Items`，系統匣共用）：設定了時不能按的「15:30 自動停止錄音」、分隔線、五個選項、「指定時間…」、設定了時分隔線和「取消定時停止」。
 - **系統匣**：錄音中的選單在「停止」下面加子選單「定時停止」（`MenuFlyoutSubItem`，同一份內容）；設定了時子選單的標題寫「15:30 自動停止錄音」。Windows 沒有「檔案」選單，入口是錄音畫面和系統匣（鍵盤：Tab 到錄音畫面的下拉按鈕）。
 - **錄音島**：滑過去的畫面在最新一句下面加一行「15:30 自動停止錄音」（次要文字）。

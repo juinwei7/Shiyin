@@ -83,8 +83,7 @@ struct OpenAICompatibleAPI: LLMBackend {
         if case .response(let first) = completion, Self.mayRejectSchema(first) {
             // 可能是模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
             rejected = first
-            let fallback = system + "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n"  // l10n-skip
-                + format.schema
+            let fallback = system + LLMClient.OutputFormat.instruction + format.schema
             completion = try await complete(base, provider: provider, system: fallback, prompt: prompt, images: images,
                                             responseFormat: ["type": "json_object"], onPartial: onPartial)
         }

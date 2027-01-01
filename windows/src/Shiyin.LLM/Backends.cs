@@ -908,7 +908,8 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
     }
 
     /// <summary>回應裡第一個完整的 JSON 物件（同 Mac 的 firstJSONObject，M§95.1）。agy 1.6.4 的 response 常是模型的回答後面再接一份結構化結果，
-    /// 取第一個「{」到最後一個「}」會把兩份黏在一起。括號沒有收完（被截斷）是 null，不拿裡面的小物件充數</summary>
+    /// 取第一個「{」到最後一個「}」會把兩份黏在一起。括號沒有收完（被截斷）是 null，不拿裡面的小物件充數；
+    /// 空的 {} 不算（說明文字裡提到的，拿它當結果會存成空白的紀錄）</summary>
     internal static string? FirstJsonObject(string text)
     {
         for (var start = text.IndexOf('{'); start >= 0;)
@@ -926,7 +927,7 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
             }
             if (end < 0) return null;
             var json = text[start..(end + 1)];
-            if (Json(json) is not null) return json;
+            if (Json(json) is { Count: > 0 }) return json;
             start = text.IndexOf('{', end + 1);
         }
         return null;

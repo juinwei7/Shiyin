@@ -111,6 +111,8 @@ public sealed class GrokCliTests : IDisposable
 
     const string Ok = """{"text":"{\"title\":\"週會\"}","stopReason":"end_turn","structuredOutput":{"title":"t"},"type":"result","subtype":"success","is_error":false}""";
     const string Mismatch = """{"text":"這不是 JSON","structuredOutput":null,"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["model output was not valid JSON"]}""";
+    /// <summary>伺服器沒照限制回：結果包在文字裡</summary>
+    const string Written = """{"text":"好的：\n\n```json\n{\"title\":\"t\"}\n```\n要調整再說。","structuredOutput":null,"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["model output was not valid JSON"]}""";
     const string Stopped = """{"type":"error","message":"Couldn't set model 'x'","cwd":"/t"}""";
 
     /// <summary>一輪失敗的對話紀錄；data 是 error.data 的 JSON，kind 是 retry_state 的 error_type</summary>
@@ -135,11 +137,11 @@ public sealed class GrokCliTests : IDisposable
     [Fact]
     public void ArgumentsAreTheSameAsTheMac()
     {
-        string[] expected = ["--prompt-file", "/t/prompt.txt", "--system-prompt-file", "/t/system.txt", "--json-schema", "{}", "--output-format", "json", "--verbatim",
+        string[] expected = ["--prompt-file", "/t/prompt.txt", "--system-prompt-file", "/t/system.txt", "--output-format", "json", "--verbatim",
             "--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool", "--disable-web-search",
             "--no-memory", "--no-subagents", "--no-plan", "--permission-mode", "dontAsk"];
-        Assert.Equal(expected, GrokCli.Arguments("/t/system.txt", "/t/prompt.txt", "{}", "", null));
-        Assert.Equal([.. expected, "-m", "grok-4.6", "--effort", "low"], GrokCli.Arguments("/t/system.txt", "/t/prompt.txt", "{}", "grok-4.6", "low"));
+        Assert.Equal(expected, GrokCli.Arguments("/t/system.txt", "/t/prompt.txt", null, "", null));
+        Assert.Equal([.. expected, "--json-schema", "{}", "-m", "grok-4.6", "--effort", "low"], GrokCli.Arguments("/t/system.txt", "/t/prompt.txt", "{}", "grok-4.6", "low"));
     }
 
     /// <summary>設定資料夾是這次暫存的、登入檔是使用者的；上傳、同步、別的工具的規則都關掉；找到 grok 時補的 PATH 還在</summary>
@@ -180,6 +182,10 @@ public sealed class GrokCliTests : IDisposable
     {
         Assert.Equal(new GrokCli.Answer("""{"title":"t"}""", Finished: true), GrokCli.ParseAnswer(Ok + "\r\n"));
         Assert.Equal(new GrokCli.Answer(Message: "model output was not valid JSON", Finished: true), GrokCli.ParseAnswer(Mismatch));
+        Assert.Equal(new GrokCli.Answer("""{"title":"t"}""", Finished: true), GrokCli.ParseAnswer(Written));
+        // 前面的說明提到 {}：不拿空的當結果
+        Assert.Equal("""{"title":"a"}""", GrokCli.ParseAnswer("""{"type":"result","text":"照 {} 的格式：{\"title\":\"a\"}"}""").Output);
+        Assert.Null(GrokCli.ParseAnswer("""{"type":"result","text":"{}"}""").Output);
         Assert.Equal(new GrokCli.Answer(Message: "Couldn't set model 'x'"), GrokCli.ParseAnswer(Stopped));
         // 不是物件、陣列的結果不算
         Assert.Null(GrokCli.ParseAnswer("""{"type":"result","is_error":false,"structuredOutput":null}""").Output);
@@ -244,7 +250,9 @@ public sealed class GrokCliTests : IDisposable
         FakeGrok();
         Write("out.1", Ok);
         Assert.Equal("""{"title":"t"}""", await Ask("grok-4.5"));
-        Assert.Equal(("S", "逐字稿", "", """{"version":"none","checksums":{}}"""), (Read("system.1"), Read("prompt.1"), Read("workspace.1"), Read("manifest.1")));
+        // 格式也寫在提示詞裡
+        Assert.Equal("S\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n" + OutputFormat.MeetingNotes.Schema.TrimEnd('\n'), Read("system.1"));
+        Assert.Equal(("逐字稿", "", """{"version":"none","checksums":{}}"""), (Read("prompt.1"), Read("workspace.1"), Read("manifest.1")));
         var arguments = Read("args.1").Split('\n');
         Assert.DoesNotContain(arguments, a => a.Contains("逐字稿"));
         Assert.Equal(["-m", "grok-4.5"], arguments[^2..]);
@@ -253,6 +261,30 @@ public sealed class GrokCliTests : IDisposable
         Write("out.2", Ok);
         using (LLMUse.Begin(null, "ask")) await Ask();
         Assert.Equal(["--effort", "low"], Read("args.2").Split('\n')[^2..]);
+    }
+
+    /// <summary>伺服器不收格式的限制（400、422）：不帶限制馬上再送一次，不等；又失敗才照一般的失敗再試</summary>
+    [Fact]
+    public async Task FormatRejectedByTheServer()
+    {
+        FakeGrok();
+        CliRun.RetryDelays = (TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));   // 等到就會逾時
+        foreach (var (first, status) in new[] { (1, 400), (3, 422) })
+        {
+            Write($"updates.{first}", Status(status));
+            Write($"out.{first}", Stopped);
+            Write($"code.{first}", "1");
+            Write($"out.{first + 1}", Written);
+            Assert.Equal("""{"title":"t"}""", await Ask("grok-4.5"));
+            Assert.Equal(first + 1, Runs);
+            Assert.Contains("--json-schema", Read($"args.{first}"));
+            Assert.DoesNotContain("--json-schema", Read($"args.{first + 1}"));
+            Assert.Equal(Read($"system.{first}"), Read($"system.{first + 1}"));
+        }
+        CliRun.RetryDelays = (TimeSpan.Zero, TimeSpan.Zero);
+        for (var n = 5; n <= 8; n++) { Write($"updates.{n}", Status(400)); Write($"out.{n}", Stopped); Write($"code.{n}", "1"); }
+        Assert.Equal("LLMError.failed.cliError", (await Failure()).LogSummary);
+        Assert.Equal(8, Runs);
     }
 
     /// <summary>額度用完、要重新登入、模型不能用：第一次就說，不再試</summary>

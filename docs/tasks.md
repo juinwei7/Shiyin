@@ -11,8 +11,14 @@
 
 Mac、Windows 做完、驗過，跟下一版一起發。
 
-- [ ] **ST1 README、官網的說明（發版那天合進來）**：改好放在本機分支 `settings-docs`，還沒推：推 main 改到 `site/` 會馬上部署，還在用舊版的人照新的說明找不到。官網還有一處本來就寫錯（說 Windows 有截圖的快捷鍵，其實沒有），在同一個分支一起改。發版那天把分支 rebase 到 main、改過的說明頁 `updated` 換成那天、`node site/build.mjs` 過了再合，設定頁的截圖一起換。
+- [ ] **ST1 README、官網的說明（發版那天合進來）**：改好放在本機分支 `settings-docs`，還沒推（R182～R185 的說明、隱私權政策加 Grok 也在裡面）：推 main 改到 `site/` 會馬上部署，還在用舊版的人照新的說明找不到。官網還有一處本來就寫錯（說 Windows 有截圖的快捷鍵，其實沒有），在同一個分支一起改。發版那天把分支 rebase 到 main、改過的說明頁 `updated` 換成那天、`node site/build.mjs` 過了再合，設定頁的截圖一起換。
 - [ ] **ST2 iPhone、Android 合 main 時**：共用的 `AppSettings`、`Diarizer`、`EnvironmentCheck`、`languages.json` 變了（說話者辨識、回音、偵測語言沒有設定；說話者辨識的模型照語言），`AdvancedSettings.swift` 改名 `GeneralSettings.swift`。手機自己的設定頁照同樣的想法看一次哪些可以拿掉、合在一起。驗證：兩邊建得起來、測試過，舊版留下的設定打開後照 R181.1、R181.4。
+
+## GitHub 的 issue 一起做（R182～R185，design §151～§154、design-windows §11.102～§11.105）
+
+- [ ] **GI1 統計後台加 Grok（發版那天）**：先跑 `workers/usage/migrate-grok.sql` 再部署 `workers/usage`（要使用者同意）。沒跑之前 Grok 的那幾個數字後台不收，其他照收。驗證：跑完用測試資料送一次，查得到 `grok` 的欄位、舊版 app 的資料照收。
+- [~] **GI2 Grok 用真的帳號整理一場**（R185）：官方的 grok 接本機的假伺服器，兩個平台都走過；還沒用真的帳號、真的模型。驗證：有 Grok 帳號的人（提 #59 的人、或使用者）登入後整理一場，紀錄的欄位完整、`~/.grok/sessions` 沒有多東西。
+- [~] **GI3 自動開始錄音用真的線上會議走一次**（R184）：會議 app 是模擬的。驗證：Zoom 或 Teams 開一場，倒數 5 秒開始錄、兩邊的聲音都有，離開會議後倒數停止；只進預覽畫面又關掉的不留下錄音。
 
 ## 內容的寬度跟著視窗（R175，design §147、design-windows §11.93）
 

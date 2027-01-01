@@ -3310,7 +3310,7 @@ Windows 的做法在 design-windows §11.43。
 - 時間到先倒數（R110.3、D192）：`tick()` 看到 `stopAt` 到了、還沒在倒數，就設 `stopCountdown = 現在 + 30 秒`（觀察的屬性；DEBUG `-stopTimerCountdownSeconds` 改秒數）、呼叫 `onStopTimerDue`；`stopCountdown` 到了才 `stop(scheduled: true)`。倒數中暫停照算。`continueAfterStopTimer()`：`stopAt`、`stopCountdown` 都清掉（取消定時，照常錄下去）；`setStopTimer` 換了時間、取消，也清掉倒數。
 - 倒數的提醒（`AppModel.showStopTimerPrompt`，分流同 R95 的 `showMeetingPrompt`）：
   - 錄音島打開時：`RecordingIsland.showPrompt`，`deadline` 是 `stopCountdown`，訊息每秒換成「已到設定的時間，N 秒後停止錄音」，按鈕「繼續錄」「停止並轉錄」（最後一個是主要的）。島的 `IslandState.Prompt.prompt`（會議 app 的提醒）改成可以是 nil：nil 就是定時停止的提醒。
-  - 島關掉、有通知權限：`notifier.stopTimerPrompt`（類別 `STOP_TIMER`，按鈕「停止並轉錄」「繼續錄」；標題「已到設定的時間」，內文「30 秒後停止錄音並轉錄」；userInfo 有 `stopTimer`）。沒有權限：右上角的小視窗（`MeetingPromptPanel`，提醒的種類同樣可以是 nil）寫「已到設定的時間，30 秒後停止錄音」，不倒數。
+  - 島關掉、有通知權限：`notifier.stopTimerPrompt`（類別 `STOP_TIMER`，按鈕「停止並轉錄」「繼續錄」；標題「已到設定的時間」，內文「30 秒後停止錄音並轉錄」；userInfo 有 `stopTimer`）。沒有權限：右上角的小視窗（`MeetingPromptPanel`，提醒的種類同樣可以是 nil）寫「已到設定的時間，30 秒後停止錄音」，秒數跟著倒數。
   - 錄音畫面的提示列（跟「好像沒人在說話了」同一種）、選單列的小視窗：倒數中寫同一句（`TimelineView` 每秒換秒數）和「繼續錄」「停止並轉錄」。
   - 所有的「繼續錄」「停止並轉錄」、選單裡改定時或取消、錄音停了：走 `AppModel`（`continueAfterStopTimer`、`setStopTimer`、`recordingFinished`），同時收起島上、小視窗裡定時停止的提醒（會議 app 的提醒不動）。
 - 倒數完：`recordingFinished` 照一般的停止處理（整場轉錄，沒有 `until`）；`result.scheduled` 時 `notifier.timerStopped`：標題「已到設定的時間，自動停止錄音」、內文是會議標題，點了打開那場（同 `meetingEndStopped`）。
@@ -6182,7 +6182,8 @@ Grok Build（`grok`）是 xAI 官方的命令列工具，用使用者自己的 G
 | 執行檔 | 只認 `~/.grok/bin/grok`（官方安裝程式放的地方，Windows 另外認 WinGet 的）：npm 上有別人做的同名指令，認到會以為裝了 |
 | 參數 | `--prompt-file`、`--system-prompt-file`（暫存檔，逐字稿不放在命令列）、`--json-schema <schema>`、`--output-format json`、`--verbatim`、`-m`（有填才帶） |
 | 使用者在等（提問、測試） | 加 `--effort low`（§136.2）；沒有思考強度的模型只會警告、照跑。還沒開始對話就失敗時，再試的那一次不帶 |
-| 結果 | 標準輸出是一個 JSON 物件：`structuredOutput`；`is_error` 是 true（內容不符合 schema，結束代碼照樣是 0）算失敗 |
+| 格式 | `--json-schema` 由伺服器限制輸出；同一份 schema 也寫在系統提示詞最後（D24 的說法，同 §95.1）：用訂閱的帳號，伺服器不一定照限制（#59 提的人說不支援，官方沒有寫），只靠參數時每次都會失敗。伺服器回 400、422 時不看訊息，馬上不帶 `--json-schema` 再送一次（同 §149.3） |
+| 結果 | 標準輸出是一個 JSON 物件，先取 `structuredOutput`；是 null（沒照限制回，結束代碼照樣是 0）時取 `text` 裡第一個完整的 JSON 物件（同 §95.1，常包在 ```` ```json ```` 裡；空的 `{}` 不算，不然會存成空白的紀錄）。都沒有算失敗 |
 | 圖片 | 不送（`sendsScreenImages` 是 false）：`--prompt-json` 附得了圖，但要整段放在命令列 |
 
 ### 154.2 自己的設定資料夾（D308）
@@ -6197,7 +6198,7 @@ Grok Build（`grok`）是 xAI 官方的命令列工具，用使用者自己的 G
 
 ### 154.3 不讓它動手（D307）
 
-- `--tools todo_write --disallowed-tools todo_write,search_tool,use_tool --disable-web-search --no-subagents --no-plan --no-memory --permission-mode dontAsk`：模型收到的工具是 0 個（看過送出去的請求）。`--tools ""`、`--tools none` 沒有作用，所以先只留一個、再把它拿掉；`search_tool`、`use_tool` 是 MCP 的，要另外列。
+- `--tools todo_write --disallowed-tools todo_write,search_tool,use_tool --disable-web-search --no-subagents --no-plan --no-memory --permission-mode dontAsk`：模型收到的工具是 0 個（看過送出去的請求）。帳號的模型走 Messages 介面時（模型清單的 `api_backend`，伺服器決定），它會多給一個交結果用的 `StructuredOutput`，它自己攔下來、不執行任何東西。`--tools ""`、`--tools none` 沒有作用，所以先只留一個、再把它拿掉；`search_tool`、`use_tool` 是 MCP 的，要另外列。
 - 假的模型硬要它執行指令、讀 `/etc/hosts`、寫檔、用 MCP，四個都回「Tool not found」，工作目錄沒有多出檔案。
 
 ### 154.4 登入、模型、失敗的原因（都照代號，§149.2）

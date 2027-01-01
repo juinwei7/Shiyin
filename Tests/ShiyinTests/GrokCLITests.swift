@@ -103,6 +103,8 @@ final class GrokCLITests: ShiyinTestCase {
 
     private static let ok = #"{"text":"{\"title\":\"週會\"}","stopReason":"end_turn","structuredOutput":{"title":"週會"},"type":"result","subtype":"success","is_error":false}"#
     private static let mismatch = #"{"text":"這不是 JSON","structuredOutput":null,"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["model output was not valid JSON"]}"#
+    /// 伺服器沒照限制回：結果包在文字裡
+    private static let written = #"{"text":"好的：\n\n```json\n{\"title\":\"週會\"}\n```\n要調整再說。","structuredOutput":null,"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["model output was not valid JSON"]}"#
     private static let stopped = #"{"type":"error","message":"Couldn't set model 'x'","cwd":"/t"}"#
 
     /// 一輪失敗的對話紀錄；data 是 error.data 的 JSON，kind 是 retry_state 的 error_type
@@ -125,12 +127,12 @@ final class GrokCLITests: ShiyinTestCase {
 
     /// 工具一個都不給、不連網；提示詞在檔案裡
     func testArguments() {
-        let base = ["--prompt-file", "/t/prompt.txt", "--system-prompt-file", "/t/system.txt", "--json-schema", "{}", "--output-format", "json", "--verbatim",
+        let base = ["--prompt-file", "/t/prompt.txt", "--system-prompt-file", "/t/system.txt", "--output-format", "json", "--verbatim",
                     "--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool", "--disable-web-search",
                     "--no-memory", "--no-subagents", "--no-plan", "--permission-mode", "dontAsk"]
-        XCTAssertEqual(GrokCLI.arguments(system: "/t/system.txt", prompt: "/t/prompt.txt", schema: "{}", model: "", effort: nil), base)
+        XCTAssertEqual(GrokCLI.arguments(system: "/t/system.txt", prompt: "/t/prompt.txt", schema: nil, model: "", effort: nil), base)
         XCTAssertEqual(GrokCLI.arguments(system: "/t/system.txt", prompt: "/t/prompt.txt", schema: "{}", model: "grok-4.6", effort: "low"),
-                       base + ["-m", "grok-4.6", "--effort", "low"])
+                       base + ["--json-schema", "{}", "-m", "grok-4.6", "--effort", "low"])
     }
 
     /// 設定資料夾是這次暫存的、登入檔是使用者的；上傳、同步、別的工具的規則都關掉
@@ -164,6 +166,10 @@ final class GrokCLITests: ShiyinTestCase {
         XCTAssertNil(answer(Self.mismatch).output)
         XCTAssertTrue(answer(Self.mismatch).finished)
         XCTAssertEqual(answer(Self.mismatch).message, "model output was not valid JSON")
+        XCTAssertEqual(answer(Self.written).output, Data(#"{"title":"週會"}"#.utf8))
+        // 前面的說明提到 {}：不拿空的當結果
+        XCTAssertEqual(answer(#"{"type":"result","text":"照 {} 的格式：{\"title\":\"a\"}"}"#).output, Data(#"{"title":"a"}"#.utf8))
+        XCTAssertNil(answer(#"{"type":"result","text":"{}"}"#).output)
         XCTAssertFalse(answer(Self.stopped).finished)
         XCTAssertEqual(answer(Self.stopped).message, "Couldn't set model 'x'")
         // 不是物件、陣列的結果不能拿去做成 JSON（會當掉）
@@ -222,7 +228,8 @@ final class GrokCLITests: ShiyinTestCase {
         try write("out.1", Self.ok)
         let output = try await ask("grok-4.5")
         XCTAssertEqual(output, #"{"title":"週會"}"#)
-        XCTAssertEqual(read("system.1"), "S")
+        // 格式也寫在提示詞裡
+        XCTAssertEqual(read("system.1"), "S\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n" + LLMClient.OutputFormat.meetingNotes.schema)
         XCTAssertEqual(read("prompt.1"), "逐字稿")
         XCTAssertEqual(read("workspace.1"), "")
         XCTAssertEqual(read("manifest.1"), #"{"version":"none","checksums":{}}"#)
@@ -235,6 +242,29 @@ final class GrokCLITests: ShiyinTestCase {
         try write("out.2", Self.ok)
         _ = try await LLMUse.$current.withValue(LLMUse(purpose: "ask")) { try await ask() }
         XCTAssertEqual(read("args.2").split(separator: "\n").suffix(2).map(String.init), ["--effort", "low"])
+    }
+
+    /// 伺服器不收格式的限制（400、422）：不帶限制馬上再送一次，不等；又失敗才照一般的失敗再試
+    func testFormatRejectedByTheServer() async throws {
+        CLIRun.retryDelays = (30, 30)   // 等到就會逾時
+        for (index, status) in [400, 422].enumerated() {
+            let first = index * 2 + 1
+            try write("updates.\(first)", Self.status(status))
+            try write("out.\(first)", Self.stopped)
+            try write("code.\(first)", "1")
+            try write("out.\(first + 1)", Self.written)
+            let output = try await ask("grok-4.5")
+            XCTAssertEqual(output, #"{"title":"週會"}"#)
+            XCTAssertEqual(runs, first + 1)
+            XCTAssertTrue(read("args.\(first)").contains("--json-schema"))
+            XCTAssertFalse(read("args.\(first + 1)").contains("--json-schema"))
+            XCTAssertEqual(read("system.\(first + 1)"), read("system.\(first)"))
+        }
+        CLIRun.retryDelays = (0, 0)
+        for n in 5...8 { try write("updates.\(n)", Self.status(400)); try write("out.\(n)", Self.stopped); try write("code.\(n)", "1") }
+        let error = await failure()
+        XCTAssertEqual(error?.logSummary, "LLMError.failed.cliError")
+        XCTAssertEqual(runs, 8)
     }
 
     /// 額度用完、要重新登入、模型不能用：第一次就說，不再試

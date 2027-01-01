@@ -331,6 +331,9 @@ enum LLMClient {
         let toolName: String
         let toolDescription: String
 
+        /// 把格式寫進提示詞時的說明，後面接 schema（D24）：限制輸出的參數不支援、或不一定有用的時候
+        static let instruction = "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n"  // l10n-skip
+
         static var meetingNotes: OutputFormat {
             OutputFormat(schema: MeetingNotes.jsonSchema, toolName: "save_meeting_notes",
                          toolDescription: String(localized: "儲存整理好的會議紀錄"))
