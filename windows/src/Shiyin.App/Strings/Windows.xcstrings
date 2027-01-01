@@ -256,6 +256,23 @@
         }
       }
     },
+    "Alt＋點一下": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt+click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt＋点一下"
+          }
+        }
+      }
+    },
     "Antigravity（這台電腦已經裝了 agy CLI）": {
       "extractionState": "manual",
       "localizations": {
@@ -422,6 +439,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex（这台电脑已经装了 codex CLI）"
+          }
+        }
+      }
+    },
+    "Ctrl＋點一下": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ctrl+click"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ctrl＋点一下"
           }
         }
       }
@@ -2755,6 +2789,23 @@
         }
       }
     },
+    "已選取": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选取"
+          }
+        }
+      }
+    },
     "已離開「%@」，你放的會議留在這台電腦的同名資料夾": {
       "extractionState": "manual",
       "localizations": {
@@ -3081,6 +3132,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拆成两句"
+          }
+        }
+      }
+    },
+    "拷貝選取的句子（Ctrl+C）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the selected lines (Ctrl+C)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制选取的句子（Ctrl+C）"
           }
         }
       }

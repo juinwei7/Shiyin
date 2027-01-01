@@ -173,6 +173,14 @@ public sealed class DatabaseTests : IDisposable
                 case "undoSpeakerEdit": Result(op, new JNode.Obj().Add("undone", JNode.Of(db.UndoSpeakerEdit(Id(op))))); break;
                 // 刪除一位說話者的所有句子（M§144）
                 case "deleteSpeakerSegments": Result(op, new JNode.Obj().Add("deleted", new JNode.Int(db.DeleteSpeakerSegments(Id(op), (int)op.Long("speaker")!, op.Str("label")!)))); break;
+                // 刪除選起來的好幾句（R182、M§151）
+                case "deleteSegments":
+                {
+                    var mid = Id(op);
+                    var chosen = op.GetProperty("seqs").EnumerateArray().Select(x => SegmentId(mid, x.GetInt32())).ToList();
+                    Result(op, new JNode.Obj().Add("deleted", new JNode.Int(db.DeleteSegments(mid, chosen, op.Str("label")!))));
+                    break;
+                }
                 case "reassignSegments":
                 {
                     var mid = Id(op);

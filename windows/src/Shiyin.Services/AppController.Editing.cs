@@ -3,6 +3,7 @@ using Shiyin.IO;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Text;
+using Shiyin.Transcribe;
 
 namespace Shiyin.Services;
 
@@ -32,6 +33,24 @@ public sealed partial class AppController
             return null;
         }
     }
+
+    /// <summary>
+    /// 從那個字開始播（R183、M§152.2）：那個字在錄音的第幾秒。text 是畫面上的字（精簡版可能不一樣）、at 是第幾個字（UTF-16）；
+    /// 讀那一句的聲音估，讀不到時只照字數分。背景執行
+    /// </summary>
+    public Task<double> WordStart(Meeting meeting, Segment segment, string text, int at) => Task.Run(() =>
+    {
+        var seconds = segment.End - segment.Start;
+        float[] levels = [];
+        try
+        {
+            using var reader = AudioEditor.Open(Paths.AudioPath(meeting));
+            levels = AudioLevels.Read(reader, segment.Start, seconds, meeting.Channels == "both" ? segment.Channel : null);
+        }
+        // 什麼樣的檔案都可能遇到，聽得到就好：不能因為估不準就不播
+        catch (Exception e) { Log.Error($"word start: can't read audio {e.GetType().Name}"); }
+        return segment.Start + WordTiming.Start(at, text, seconds, levels);
+    });
 
     /// <summary>編輯畫面的波形（M§81.5）：每 step 秒一個峰值。背景執行</summary>
     public Task<float[]> Peaks(string path, double step, CancellationToken cancel) => Task.Run(() =>

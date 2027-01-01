@@ -393,6 +393,9 @@ public sealed partial class MainWindow
     /// <summary>驗證用：最近一次底部的提示（3 秒就收起，控制通道的 state 讀這個）</summary>
     public string? LastNotice { get; private set; }
 
+    /// <summary>逐字稿選取中，提示平常的位置是下面那一條：往上讓</summary>
+    public void LiftNotices(bool up) => toast.Margin = new Thickness(0, 0, 0, up ? 140 : 80);
+
     public void ShowNotice(string message)
     {
         LastNotice = message;

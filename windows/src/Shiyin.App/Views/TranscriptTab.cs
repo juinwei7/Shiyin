@@ -13,9 +13,10 @@ namespace Shiyin.App.Views;
 
 /// <summary>
 /// 逐字稿分頁（同 Mac 的 TranscriptTab，R4）：時間點跳播、播放時高亮跟隨、搜尋、篩選說話者、單段編輯（草稿存資料庫）、
-/// 用詞修正、校正建議、改說話者（重新命名、合併、這句是誰說的）。長的逐字稿用 ListView 的虛擬化，只建出看得到的那幾段（R20.3）
+/// 用詞修正、校正建議、改說話者（重新命名、合併、這句是誰說的）。長的逐字稿用 ListView 的虛擬化，只建出看得到的那幾段（R20.3）。
+/// 一次選好幾句、從那個字開始播在 TranscriptTab.Selection.cs
 /// </summary>
-public sealed class TranscriptTab
+public sealed partial class TranscriptTab
 {
     readonly AppHost host;
     readonly MainWindow window;
@@ -105,6 +106,11 @@ public sealed class TranscriptTab
         returnToPlaying = Ui.Floating(Ui.Button(L.T("回到播放位置"), () => { follow.Return(Environment.TickCount64); Follow(host.Player.CurrentTime); }));
         Grid.SetRow(returnToPlaying, 3);
         root.Children.Add(returnToPlaying);
+        selectionBar = new SelectionBar(CopySelected, menu => { foreach (var item in SelectedSpeakerItems(SelectedSegments)) menu.Items.Add(item); }, DeleteSelected, EndSelection);
+        Grid.SetRow(selectionBar.Root, 3);
+        root.Children.Add(selectionBar.Root);
+        // 換分頁、看人物或詞彙：選取就結束（換會議在 Show）
+        root.Unloaded += (_, _) => { if (!root.IsLoaded) Ui.Guard(EndSelection); };
         // 清單照舊整個寬（捲軸在視窗邊上、兩邊的空白也捲得動），欄寬用左右的內距做：視窗寬度、文字大小變了重算
         ApplyColumn();
         root.SizeChanged += (_, _) => ApplyColumn();
@@ -114,7 +120,7 @@ public sealed class TranscriptTab
         list.ContainerContentChanging += (_, e) =>
         {
             if (e.ItemContainer.ContentTemplateRoot is not ContentControl slot) return;
-            if (e.InRecycleQueue) slot.Content = null;
+            if (e.InRecycleQueue) (slot.Content, slot.Tag) = (null, null);
             else Bind(e.ItemContainer, slot, ((Line)e.Item).Segment);
             e.ItemContainer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             e.Handled = true;
@@ -171,11 +177,12 @@ public sealed class TranscriptTab
         if (detail is not null) RefreshRows();
     }
 
-    /// <summary>逐字稿清單左右的內距：原本的 10，加上視窗比內容欄寬的那一半（R175.3）</summary>
+    /// <summary>逐字稿清單左右的內距：原本的 10，加上視窗比內容欄寬的那一半（R175.3）；選取中最後多留一點，最後幾句捲得到下面那一條的上面</summary>
     void ApplyColumn()
     {
         var side = 10 + Math.Round(Math.Max(0, root.ActualWidth - PageColumn.ContentWidth(Ui.ContentScale, 0)) / 2);
-        if (list.Padding.Left != side) list.Padding = new Thickness(side, 4, side, 14);
+        var padding = new Thickness(side, 4, side, selection.IsOn ? 14 + SelectionBar.Space : 14);
+        if (list.Padding != padding) list.Padding = padding;
     }
 
     public FrameworkElement Show(MeetingDetail value, FrameworkElement? notes = null)
@@ -186,6 +193,7 @@ public sealed class TranscriptTab
         if (changed)
         {
             FlushDraft();
+            EndSelection();
             editingId = null;
             filter = null;
             search.Text = "";
@@ -328,9 +336,12 @@ public sealed class TranscriptTab
             // 字會在「依詞處理」「收起」之間換：明寫 id，按了重建後焦點還在它上面（design-windows §11.91）
             var toggle = Reuse.Same(Ui.Link(showGroups ? L.T("收起") : L.F("依詞處理（%lld 組）", groups.Count), () => { showGroups = !showGroups; BuildBars(); }), "transcript.bars.groups");
             ToolTipService.SetToolTip(toggle, L.T("同一個詞的每一處一起接受或忽略"));
-            var head = Ui.Bar(Ui.Row(10, Ui.Text(L.F("%lld 處可能聽錯的字，已標在逐字稿裡", pending), 13), toggle), null,
+            var count = Ui.Text(L.F("%lld 處可能聽錯的字，已標在逐字稿裡", pending), 13);
+            count.VerticalAlignment = VerticalAlignment.Center;
+            // 視窗窄、英文時一行放不下：按鈕換到下一行（原本「Accept All」被切掉）
+            var head = new BannerPanel(Ui.Row(10, count, toggle),
                 Ui.Row(8, Ui.Button(L.T("全部忽略"), () => host.Controller.RejectAllCorrections(id)),
-                    Ui.Button(L.T("全部接受"), () => host.Controller.AcceptAllCorrections(id), accent: true, tooltip: L.T("把所有建議套用到逐字稿，之後還能逐條還原"))));
+                    Ui.Button(L.T("全部接受"), () => host.Controller.AcceptAllCorrections(id), accent: true, tooltip: L.T("把所有建議套用到逐字稿，之後還能逐條還原"))), 12, 1);
             var panel = Ui.Column(6, head);
             if (showGroups)
             {
@@ -377,6 +388,7 @@ public sealed class TranscriptTab
             if (host.Controller.OffersTranscription(d))
                 empty.Children.Add(Reuse.Same(Ui.Button(L.T("開始轉錄"), () => _ = window.RequestRetranscribe(d.Meeting.Id!.Value)), "transcript.transcribe"));
             list.Header = new Border { Padding = new Thickness(22), Child = empty };
+            KeepSelection();
             return;
         }
         // 還沒有精簡版（R96.2）：說明和「產生精簡版」；產生中顯示進度；上次失敗寫原因
@@ -384,10 +396,12 @@ public sealed class TranscriptTab
         {
             list.ItemsSource = null;
             list.Header = CleanPlaceholder();
+            KeepSelection();
             return;
         }
         list.Header = null;
         ShowLines(sameMeeting);
+        KeepSelection();
         follow.Relayout(Environment.TickCount64);
     }
 
@@ -530,15 +544,19 @@ public sealed class TranscriptTab
     string EditorLook(Segment segment) => string.Join('\u001F', segment.Id, segment.Start, segment.Text, segment.Speaker, segment.Speaker is int idx ? detail?.SpeakerName(idx) : null,
         Ui.ThemeKey, Ui.ContentScale);
 
-    /// <summary>正在播放、剛跳過來的那一段的底色（對比主題是一圈框）、時間點的顏色、信心低的左邊線</summary>
+    /// <summary>選起來的（灰底，同側欄的選取，不用強調色）、正在播放、剛跳過來的那一段的底色（對比主題是一圈框）、時間點的顏色、信心低的左邊線</summary>
     void Mark(Grid row, UIElement time, Segment segment)
     {
+        var selected = IsSelected(segment);
         var current = segment.Id == currentId;
         var highlighted = segment.Id == highlightId;
-        row.Background = current ? Ui.Tint(Ui.CeladonColor, 34 / 255.0) : highlighted ? Ui.Tint(Ui.SignalColor, 46 / 255.0) : null;
-        // 對比主題：目前播放、跳過來的段落沒有底色（Ui.Tint 透明），改成一圈框（目前播放的是反白的顏色）；信心低的左邊照樣粗一點
-        var framed = Ui.HighContrast && (current || highlighted);
-        row.BorderBrush = framed ? (current ? Ui.Celadon : Ui.Primary) : segment.LowConfidence ? Ui.Signal : null;
+        // 沒底色的給透明的底：整列都要收得到滑鼠（滑過出現「⋯」、點一下選取）
+        row.Background = selected && !Ui.HighContrast ? SidebarLook.Selected : current ? Ui.Tint(Ui.CeladonColor, 34 / 255.0)
+            : highlighted ? Ui.Tint(Ui.SignalColor, 46 / 255.0) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        // 對比主題：目前播放、跳過來的段落沒有底色（Ui.Tint 透明），改成一圈框（目前播放的是反白的顏色）；信心低的左邊照樣粗一點。
+        // 選取中只框選起來的，不然分不出來
+        var framed = Ui.HighContrast && (selection.IsOn ? selected : current || highlighted);
+        row.BorderBrush = framed ? (selected || current ? Ui.Celadon : Ui.Primary) : segment.LowConfidence ? Ui.Signal : null;
         row.BorderThickness = framed ? new Thickness(segment.LowConfidence ? 3 : 2, 2, 2, 2) : new Thickness(segment.LowConfidence ? 3 : 0, 0, 0, 0);
         Ui.SetTimeActive(time, current);
     }
@@ -546,7 +564,9 @@ public sealed class TranscriptTab
     /// <summary>一列的內容，加上螢幕閱讀器、UI Automation 讀的名稱（沒設時是資料的型別名稱「Shiyin.Model.Segment」）</summary>
     void Bind(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, ContentControl slot, Segment segment)
     {
-        slot.Content = WithPauses(segment, Row(segment));
+        slot.Content = WithPauses(segment, Row(segment, out var parts));
+        slot.Tag = parts;
+        if (parts is not null) MarkSelected(container, parts);
         var speaker = segment.Speaker is int idx ? detail?.SpeakerName(idx) : null;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(container,
             string.Join(" ", new[] { TimeFormat.String(segment.Start), speaker, DisplayText(segment) }.Where(t => !string.IsNullOrEmpty(t))));
@@ -583,8 +603,8 @@ public sealed class TranscriptTab
             currentId = id;
             RefreshRows();
         }
-        // 剛切回這一頁時清單還沒排好，留到下一次
-        var ready = playing && !Editing && list is { IsLoaded: true, ActualHeight: > 0 };
+        // 剛切回這一頁時清單還沒排好，留到下一次。選取中不捲：一捲就點到別句
+        var ready = playing && !Editing && !selection.IsOn && list is { IsLoaded: true, ActualHeight: > 0 };
         if (follow.Step(now, ready ? id : null, jumped, IsShown)) ScrollTo(id!.Value);
         ShowReturn(follow.Away);
     }
@@ -629,8 +649,9 @@ public sealed class TranscriptTab
         return panel;
     }
 
-    FrameworkElement Row(Segment segment)
+    FrameworkElement Row(Segment segment, out RowParts? parts)
     {
+        parts = null;
         var d = detail!;
         var grid = new Grid { ColumnSpacing = 14, Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(6) };
         // 時間、說話者的欄寬跟著文字大小（R59.2），放大時不會被擠掉
@@ -683,31 +704,43 @@ public sealed class TranscriptTab
             Grid.SetColumn(speaker, 1);
             grid.Children.Add(speaker);
         }
-        var menu = RowMore.Context(m => FillMenu(m, segment));
-        FrameworkElement body = segment.Id == editingId ? Editor(segment) : Text(segment, menu);
+        // 右鍵點在哪個字上（R183.1）；鍵盤打開的、「⋯」、空白的地方是 null，從句子的開頭播
+        ClickedWord? word = null;
+        var menu = RowMore.Context(m => FillMenu(m, segment, word));
+        TextBlock? text = null;
+        FrameworkElement body = segment.Id == editingId ? Editor(segment) : Text(segment, menu, out text);
         Grid.SetColumn(body, 2);
         grid.Children.Add(body);
         grid.ContextFlyout = menu;
-        // 滑過這一句時右邊出現「⋯」，內容同右鍵（R160.16，同紀錄的條目）；正在改的那一句不放。整列都要收得到滑鼠，沒底色的列給透明的底
-        if (segment.Id != editingId)
+        // 滑過這一句時右邊出現「⋯」，內容同右鍵（R160.16，同紀錄的條目）；正在改的那一句不放
+        if (text is { } shown)
         {
-            grid.Background ??= new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            // 有 ContextFlyout 的元件收不到 ContextRequested（平台先開了選單，2027-01-01 虛擬機）：記右鍵點、長按的位置，選單關掉就忘掉；鍵盤打開的沒有這兩個
+            grid.AddHandler(UIElement.RightTappedEvent, new RightTappedEventHandler((_, e) => word = WordAt(shown, e.GetPosition(shown))), true);
+            grid.AddHandler(UIElement.HoldingEvent, new HoldingEventHandler((_, e) => word = WordAt(shown, e.GetPosition(shown))), true);
+            menu.Closed += (_, _) => word = null;
+            var cover = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            Grid.SetColumn(cover, 1);
+            Grid.SetColumnSpan(cover, 2);
+            grid.Children.Add(cover);
             var more = Reuse.Same(RowMore.Button(m => FillMenu(m, segment)), rowId + "/more");
             more.VerticalAlignment = VerticalAlignment.Top;
             Grid.SetColumn(more, 3);
             grid.Children.Add(more);
             RowMore.Attach(grid, more);
+            AttachClicks(grid, segment, shown, more);
+            parts = new(segment, grid, time, shown, cover);
         }
         Reuse.SameAll(grid, rowId);   // 校正建議的「接受」「忽略」「還原」
         return grid;
     }
 
-    FrameworkElement Text(Segment segment, MenuFlyout menu)
+    FrameworkElement Text(Segment segment, MenuFlyout menu, out TextBlock text)
     {
         // 精簡（R96）：顯示精簡版的文字，不標校正建議、搜尋（校正、搜尋對的是原文）；改過的句子沒有精簡版，照原文
         string? clean = CleanShown && segment.Id is long cleanId && detail!.CleanLines.TryGetValue(cleanId, out var cleanText) ? cleanText : null;
         var corrections = clean is null && segment.Id is long id && detail!.CorrectionsBySegment.TryGetValue(id, out var list) ? list : [];
-        var text = Ui.Text(clean ?? segment.Text, Ui.C(14), select: true);
+        text = Ui.Text(clean ?? segment.Text, Ui.C(14), select: true);
         text.Language = Ui.ContentLanguage(Language);
         // 可以選取的文字有自己的右鍵選單（只有拷貝、全選），會蓋掉這一段的選單：文字上按右鍵也開這一段的（裡面有「拷貝」）
         text.ContextFlyout = menu;
@@ -723,8 +756,11 @@ public sealed class TranscriptTab
         if (q.Length > 0)
             for (var at = segment.Text.IndexOf(q, StringComparison.CurrentCultureIgnoreCase); at >= 0; at = segment.Text.IndexOf(q, at + q.Length, StringComparison.CurrentCultureIgnoreCase))
                 text.TextHighlighters.Add(Highlighter(at, q.Length, Microsoft.UI.ColorHelper.FromArgb((byte)(current ? 170 : 90), 0xB9, 0x7F, 0x06)));
-        // 雙擊進編輯（R105.4）：可以選取的文字自己吃掉雙擊（選一個詞），要連處理過的也收
-        text.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler((_, _) => StartEdit(segment)), true);
+        // 雙擊進編輯（R105.4）：可以選取的文字自己吃掉雙擊（選一個詞），要連處理過的也收。按著 Ctrl、Shift、Alt 的是選取、從那個字播
+        text.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler((_, _) =>
+        {
+            if (!Down(Windows.System.VirtualKey.Control) && !Down(Windows.System.VirtualKey.Shift) && !Down(Windows.System.VirtualKey.Menu)) StartEdit(segment);
+        }), true);
         var panel = Ui.Column(4, text);
         foreach (var c in corrections) panel.Children.Add(CorrectionLine(c));
         return panel;
@@ -757,14 +793,22 @@ public sealed class TranscriptTab
                 Keyed(Ui.Link(L.T("接受"), () => { if (c.Id is long id) host.Controller.AcceptCorrection(meeting, id); }), "")));
     }
 
-    /// <summary>一句的選單：右鍵和滑過時的「⋯」同一份（R160.16），打開時才建</summary>
-    void FillMenu(MenuFlyout menu, Segment segment)
+    /// <summary>一句的選單：右鍵和滑過時的「⋯」同一份（R160.16），打開時才建。word：右鍵點在哪個字上</summary>
+    void FillMenu(MenuFlyout menu, Segment segment, ClickedWord? word = null)
     {
         menu.Items.Clear();
-        menu.Items.Add(Ui.Item(L.T("從這裡播放"), () => host.Player.Seek(segment.Start), enabled: host.Player.IsLoaded));
+        if (IsSelected(segment) && SelectedSegments is { Count: > 1 } chosen)
+        {
+            FillSelectedMenu(menu, chosen);
+            return;
+        }
+        var play = Ui.Item(L.T("從這裡播放"), () => Play(segment, word), enabled: host.Player.IsLoaded);
+        menu.Items.Add(word is null ? play : MenuLook.Hint(play, L.T("Alt＋點一下")));
         // 同「拆成兩句…」「刪除這句」用「句」（R160.8）
         menu.Items.Add(Ui.Item(L.T("編輯這一句"), () => StartEdit(segment, fromMenu: true)));
-        menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(segment.Text)));
+        menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(DisplayText(segment))));
+        if (segment is { Id: long pick, Kind: "final" } && !IsSelected(segment))
+            menu.Items.Add(MenuLook.Hint(Ui.Item(selection.IsOn ? L.T("加入選取") : L.T("選取多句"), () => StartSelecting(pick), glyph: "\uE762"), L.T("Ctrl＋點一下")));
         // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
         if (segment.Id is long markId && detail is { Meeting.Id: long markMeeting } md)
         {
@@ -781,7 +825,11 @@ public sealed class TranscriptTab
             // 改這句的說話者（M§24.3、R23.2）：有辨識說話者才有
             if (d.Speakers.Count > 0)
             {
-                menu.Items.Add(Ui.Item(L.T("拆成兩句…"), () => _ = Dialogs.SplitSegment(window, d, segment)));   // R70
+                menu.Items.Add(Ui.Item(L.T("拆成兩句…"), () =>   // R70
+                {
+                    EndSelection();
+                    _ = Dialogs.SplitSegment(window, d, segment);
+                }));
                 menu.Items.Add(SpeakerChoices(L.T("這句是誰說的"), [id], segment.Speaker));
                 var run = d.SpeakerRun(id);
                 if (run.Count > 1) menu.Items.Add(SpeakerChoices(L.F("這段連續的話是誰說的（%lld 句）", run.Count), run, segment.Speaker));
@@ -805,12 +853,21 @@ public sealed class TranscriptTab
     MenuFlyoutSubItem SpeakerChoices(string title, List<long> ids, int? current)
     {
         var sub = new MenuFlyoutSubItem { Text = title };
-        var meeting = detail!.Meeting.Id!.Value;
-        foreach (var idx in detail.Speakers.Keys.Order().Where(k => k != current))
-            sub.Items.Add(Ui.Item(detail.SpeakerName(idx) ?? "", () => host.Controller.ReassignSegments(meeting, ids, idx)));
-        sub.Items.Add(new MenuFlyoutSeparator());
-        sub.Items.Add(Ui.Item(L.T("新的說話者"), () => host.Controller.ReassignSegments(meeting, ids, null)));
+        foreach (var item in SpeakerItems(ids, current)) sub.Items.Add(item);
         return sub;
+    }
+
+    IEnumerable<MenuFlyoutItemBase> SpeakerItems(List<long> ids, int? current)
+    {
+        var meeting = detail!.Meeting.Id!.Value;
+        void Reassign(int? to)
+        {
+            // 改的是選起來的那幾句：做完就結束選取（不能改的時候留著）
+            if (host.Controller.ReassignSegments(meeting, ids, to) && selection.Ids.SetEquals(ids)) EndSelection();
+        }
+        foreach (var idx in detail.Speakers.Keys.Order().Where(k => k != current)) yield return Ui.Item(detail.SpeakerName(idx) ?? "", () => Reassign(idx));
+        yield return new MenuFlyoutSeparator();
+        yield return Ui.Item(L.T("新的說話者"), () => Reassign(null));
     }
 
     // MARK: 單段編輯（草稿存資料庫，M§21.15、R20.6）
@@ -837,6 +894,8 @@ public sealed class TranscriptTab
         box.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(FocusState.Keyboard); e.Handled = true; }
+            // 游標已經在最前面、最後面時輸入框用不到的方向鍵、Home、End、Page Up、Page Down：不要漏給清單，焦點會跑到別句去
+            else if (e.Key is >= Windows.System.VirtualKey.PageUp and <= Windows.System.VirtualKey.Down) e.Handled = true;
         };
         // 換了說話者、深淺色重建時，焦點原本在框裡就還給它
         // 背景時重建過、還沒還到的也算（每次都是新的框，Reuse.ForgetPendingFocus）
@@ -862,6 +921,8 @@ public sealed class TranscriptTab
             window.ShowNotice(L.T("正在處理這場會議，完成後才能編輯逐字稿"));
             return;
         }
+        // 選取中從選單編輯就結束選取
+        EndSelection();
         // 已經在改這一句了、別句改到一半：不重來、不換過去
         if (editingId is not null && (editingId == segment.Id || KeepsUnsavedEdit(fromMenu))) return;
         edit.Start(segment.Text);

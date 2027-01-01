@@ -639,10 +639,18 @@ public sealed partial class AppDatabase
     /// 剩下的 seq 往前補（同刪一句），說話者和這場的聲紋拿掉、因此沒人用的人物刪掉；都記在復原裡（跟說話者的修正共用一格）。
     /// 快照的 deletedMany 跟 Mac 的 SpeakerSnapshot.DeletedManyState 同樣的鍵，對方存的復原得了。回傳刪了幾句（沒有這位說話者說的句子是 0，什麼都不動）
     /// </summary>
-    public int DeleteSpeakerSegments(long meetingId, int speaker, string label) => Write(db =>
+    public int DeleteSpeakerSegments(long meetingId, int speaker, string label) => DeleteMany(meetingId, s => s.Speaker == speaker, label);
+
+    /// <summary>刪除選起來的好幾句（R182、M§151）：做法、復原同刪一位說話者的所有句子。回傳刪了幾句（一句都不在這場的逐字稿裡是 0，什麼都不動）</summary>
+    public int DeleteSegments(long meetingId, IReadOnlyCollection<long> ids, string label)
     {
-        var doomed = db.Query("SELECT * FROM segments WHERE meeting_id = ? AND kind = 'final' AND speaker = ? ORDER BY seq, id", meetingId, speaker)
-            .Select(ToSegment).ToList();
+        var chosen = ids.ToHashSet();
+        return DeleteMany(meetingId, s => s.Id is long id && chosen.Contains(id), label);
+    }
+
+    int DeleteMany(long meetingId, Func<Segment, bool> which, string label) => Write(db =>
+    {
+        var doomed = db.Query("SELECT * FROM segments WHERE meeting_id = ? AND kind = 'final' ORDER BY seq, id", meetingId).Select(ToSegment).Where(which).ToList();
         if (doomed.Count == 0) return 0;
         var lines = doomed.Select(s =>
         {
@@ -691,7 +699,7 @@ public sealed partial class AppDatabase
         return doomed.Count;
     });
 
-    /// <summary>復原刪掉的一位說話者的句子（M§144）：先放回人物、聲紋，再用原本的 id 放回句子、索引、校正建議、精簡版，seq 全部照快照設回。
+    /// <summary>復原一次刪掉的好幾句（M§144、§151）：先放回人物、聲紋，再用原本的 id 放回句子、索引、校正建議、精簡版，seq 全部照快照設回。
     /// 回傳人物原本的 id → 現在的 id（同名的人已經有了就連到那個人）。Mac 存的快照也讀得懂（數字可能寫成 12 或 12.5）</summary>
     static Dictionary<long, long> RestoreDeletedMany(Db db, long meetingId, JsonElement many)
     {

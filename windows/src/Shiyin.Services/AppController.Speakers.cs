@@ -19,18 +19,35 @@ public sealed partial class AppController
         return null;
     }
 
-    /// <summary>「刪除這句」（R89、M§63）：不用確認，跟說話者的調整共用「復原」（D171）</summary>
-    public void DeleteSegment(long id, long segmentId)
+    /// <summary>「刪除這句」（R89、M§63）：不用確認，跟說話者的調整共用「復原」（D171）。回傳有沒有刪</summary>
+    public bool DeleteSegment(long id, long segmentId)
     {
-        if (MeetingDetail.Load(Db, id) is not { } detail || detail.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment) return;
-        if (SpeakerEditProblem(id, detail, transcript: true) is { } problem) { Notice?.Invoke(problem); return; }
+        if (MeetingDetail.Load(Db, id) is not { } detail || detail.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment) return false;
+        if (SpeakerEditProblem(id, detail, transcript: true) is { } problem) { Notice?.Invoke(problem); return false; }
         // 復原的說明：前 12 個字（Swift 的字形叢集）
         var preview = SwiftText.Count(segment.Text) > 12 ? SwiftText.Prefix(segment.Text, 12) + "…" : segment.Text;
+        var deleted = false;
         Perform(id, () =>
         {
-            if (Db.DeleteSegment(id, segmentId, L.F("刪除一句「%@」", preview)))
-                Notice?.Invoke(L.T("已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。"));
+            deleted = Db.DeleteSegment(id, segmentId, L.F("刪除一句「%@」", preview));
+            if (deleted) Notice?.Invoke(L.T("已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。"));
         });
+        return deleted;
+    }
+
+    /// <summary>刪除選起來的句子（R182、M§151）：不用確認，跟說話者的調整共用「復原」。回傳有沒有刪（不能改的時候選取留著）</summary>
+    public bool DeleteSegments(long id, IReadOnlyList<long> ids)
+    {
+        if (ids.Count == 1) return DeleteSegment(id, ids[0]);
+        if (ids.Count == 0 || MeetingDetail.Load(Db, id) is not { } detail) return false;
+        if (SpeakerEditProblem(id, detail, transcript: true) is { } problem) { Notice?.Invoke(problem); return false; }
+        var deleted = 0;
+        Perform(id, () =>
+        {
+            deleted = Db.DeleteSegments(id, ids, L.F("刪除 %lld 句", ids.Count));
+            if (deleted > 0) Notice?.Invoke(L.F("已刪除 %lld 句。要復原的話，在逐字稿按右鍵選「復原」。", deleted));
+        });
+        return deleted > 0;
     }
 
     /// <summary>「刪除「X」說的所有句子…」打開確認前（R171.6）：正在處理、在垃圾桶裡就提示、回傳 false（同 Mac 先看 speakerEditProblem 再問）</summary>
@@ -109,14 +126,14 @@ public sealed partial class AppController
         });
     }
 
-    /// <summary>「這句是誰說的」（R23.2）：to 是 null 時新增一位說話者</summary>
-    public void ReassignSegments(long id, IReadOnlyList<long> ids, int? to)
+    /// <summary>「這句是誰說的」（R23.2）：to 是 null 時新增一位說話者。回傳有沒有改（不能改的時候選取留著，R182）</summary>
+    public bool ReassignSegments(long id, IReadOnlyList<long> ids, int? to)
     {
-        if (ids.Count == 0 || MeetingDetail.Load(Db, id) is not { } detail) return;
-        if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return; }
+        if (ids.Count == 0 || MeetingDetail.Load(Db, id) is not { } detail) return false;
+        if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return false; }
         var target = to is int t ? detail.SpeakerName(t)! : L.T("新的說話者");
         var label = ids.Count == 1 ? L.F("把一句改成「%@」說的", target) : L.F("把 %lld 句改成「%@」說的", ids.Count, target);
-        Perform(id, () => Db.ReassignSegments(id, ids, to, label));
+        return Perform(id, () => Db.ReassignSegments(id, ids, to, label));
     }
 
     /// <summary>「拆成兩句…」（R70、M§46）：at 是 UTF-16 的位置，to 是後半句的說話者（null 是新的說話者）；headTo 是前半句換成誰說的（R70.9），不給照舊。

@@ -507,6 +507,13 @@ public sealed partial class MainWindow : Window
         {
             if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) Trash(ids);
         });
+        // 逐字稿選取中的 Esc、Delete、Ctrl+C、Ctrl+A（R182.4）：要比加速鍵先收到（Ctrl+Delete 平常是把會議移到垃圾桶）。
+        // 游標在輸入框、焦點在側欄時照舊給它們；選單、對話框開著時按鍵不會到這裡
+        root.PreviewKeyDown += (_, e) =>
+        {
+            if (detailView.Transcript.Selecting && FocusManager.GetFocusedElement(root.XamlRoot) is DependencyObject focused
+                && focused is not (TextBox or PasswordBox or RichEditBox) && Reuse.IsInside(detailHost, focused) && detailView.Transcript.HandleKey(e.Key)) e.Handled = true;
+        };
         // 會議內容的文字大小（R59.1）：Ctrl+=（加號那顆，按不按 Shift 都算）、數字鍵盤的 +；Ctrl+-；Ctrl+0。
         // 不用 KeyboardAccelerator：游標在輸入框（搜尋框、筆記）時，TextBox 會把 Ctrl+- 當成「插入選擇性連字號」吃掉，
         // 加速鍵收不到（2026-11-02 虛擬機：Ctrl+=、Ctrl+0 有用，只有 Ctrl+- 沒反應）。PreviewKeyDown 比輸入框先收到

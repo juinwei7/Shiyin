@@ -1263,6 +1263,86 @@ public sealed partial class MeetingEditTests : IDisposable
         Assert.Equal(before, SpeakerDeleteDump());
     }
 
+    // MARK: 一次選好幾句（R182、M§151）、從那個字開始播（R183、M§152）
+
+    /// <summary>刪掉選起來的幾句（跨兩位說話者），復原後每一列跟刪之前一樣；別場的 id 混進來不會刪到別場；什麼都沒刪到時原本的復原還在</summary>
+    [Fact]
+    public void DeleteSelectedSegmentsAndUndo()
+    {
+        var controller = Controller();
+        var id = SeedSpeakerDeleteMeeting();
+        var other = db.InsertMeeting(new Meeting { Title = "別場", SourceFilename = "b.wav" }, null).Id!.Value;
+        db.SaveTranscript(other, [new Segment { MeetingId = other, Seq = 0, End = 3, Speaker = 1, Text = "別場的一句" }], 3, 1);
+        var before = SpeakerDeleteDump();
+        List<long> Ids() => [.. db.Segments(id).Select(s => s.Id!.Value)];
+        var ids = Ids();
+        Assert.Equal(3, db.DeleteSegments(id, [ids[0], ids[1], ids[5], db.Segments(other)[0].Id!.Value], "刪除 3 句"));
+        Assert.Equal([0, 1, 2, 3, 4], db.Segments(id).Select(s => s.Seq));
+        Assert.Equal(new[] { ids[2], ids[3], ids[4], ids[6], ids[7] }, Ids());
+        Assert.Single(db.Segments(other));
+        controller.UndoSpeakerEdit(id);
+        Assert.Equal("已復原：刪除 3 句", notices[^1]);
+        Assert.Equal(before, SpeakerDeleteDump());
+
+        db.ReassignSegments(id, [ids[0]], 2, "改成電視");
+        Assert.Equal(0, db.DeleteSegments(id, [99_999], "刪除"));
+        Assert.Equal(0, db.DeleteSegments(id, [], "刪除"));
+        Assert.Equal("改成電視", db.SpeakerUndoLabel(id));
+    }
+
+    /// <summary>有沒有做成要回傳：不能刪、不能改的時候（在垃圾桶裡）選取留著、說原因（R182.8）</summary>
+    [Fact]
+    public void SelectedSegmentsTellWhetherAnythingChanged()
+    {
+        var controller = Controller();
+        var id = SeedSpeakerDeleteMeeting();
+        var ids = db.Segments(id).Select(s => s.Id!.Value).ToList();
+        Assert.True(controller.DeleteSegments(id, ids[..3]));
+        Assert.Equal("已刪除 3 句。要復原的話，在逐字稿按右鍵選「復原」。", Assert.Single(notices));
+        Assert.Equal("刪除 3 句", db.SpeakerUndoLabel(id));
+        // 一句時跟「刪除這句」一樣
+        Assert.True(controller.DeleteSegments(id, [ids[3]]));
+        Assert.Equal("已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。", notices[^1]);
+        Assert.False(controller.DeleteSegments(id, [ids[3]]));
+        Assert.False(controller.DeleteSegments(id, []));
+        Assert.True(controller.ReassignSegments(id, ids[6..], 3));
+        Assert.Equal([3, 3], db.Segments(id).Where(s => ids.IndexOf(s.Id!.Value) >= 6).Select(s => s.Speaker));
+        db.SetTrashed(id, true);
+        notices.Clear();
+        Assert.False(controller.DeleteSegments(id, ids[4..]));
+        Assert.False(controller.DeleteSegments(id, [ids[4]]));
+        Assert.False(controller.ReassignSegments(id, ids[4..], 1));
+        Assert.Equal(Enumerable.Repeat("垃圾桶裡的會議要先還原才能操作", 3), notices);
+        Assert.Equal(4, db.Segments(id).Count);
+        Assert.Empty(errors);
+    }
+
+    /// <summary>從錄音估那個字在第幾秒：停頓不算時間；雙聲道只看說話的那一邊（另一邊一直在講話）；讀不到錄音照字數分</summary>
+    [Fact]
+    public async Task WordStartReadsTheAudio()
+    {
+        // 左邊 0～1 秒說話、1～3 秒安靜、3～4 秒說話；右邊從頭到尾都有聲音
+        var left = Enumerable.Range(0, 80000).Select(i => i is < 16000 or (>= 48000 and < 64000) ? 0.3f * MathF.Sin(i * 0.3f) : 0).ToArray();
+        var right = Enumerable.Range(0, 80000).Select(i => 0.3f * MathF.Sin(i * 0.2f)).ToArray();
+        using (var w = new WavWriter(Path.Combine(paths.Audio, "mono.wav"), 1)) w.Write([left], left.Length);
+        using (var w = new WavWriter(Path.Combine(paths.Audio, "both.wav"), 2)) w.Write([left, right], left.Length);
+        // 48 kHz 的單聲道（匯入的檔案）：同樣的時間
+        using (var w = new WavWriter(Path.Combine(paths.Audio, "48.wav"), 1, 48000)) w.Write([Enumerable.Range(0, 240000).Select(i => left[i / 3]).ToArray()], 240000);
+        var controller = Controller();
+        // 七個字的第五個：說了七分之四。左邊只有兩段各 1 秒，落在第二段；右邊沒有停頓，是 2.86 秒。都提早 0.35 秒
+        const string text = "一二三四五六七";
+        Task<double> At(string file, string channels, int? channel, double start = 0) => controller.WordStart(
+            new Meeting { Id = 1, SourceFilename = "x", AudioFile = file, Channels = channels },
+            new Segment { MeetingId = 1, Start = start, End = 5, Text = text, Channel = channel }, text, 4);
+        Assert.InRange(await At("mono.wav", "mic", null), 2.7, 2.9);
+        Assert.InRange(await At("48.wav", "mic", null), 2.7, 2.9);
+        Assert.InRange(await At("both.wav", "both", 0), 2.7, 2.9);
+        Assert.InRange(await At("both.wav", "both", 1), 2.45, 2.56);
+        // 從 2 秒開始的一句：聲音只有 3～4 秒那一段
+        Assert.InRange(await At("mono.wav", "mic", null, start: 2), 3.12, 3.32);
+        Assert.Equal(5 * 4 / 7.0 - Transcribe.WordTiming.Lead, await At("沒有.wav", "mic", null), 6);
+    }
+
     // MARK: 多選、清空垃圾桶（R88、M§62）
 
     [Fact]

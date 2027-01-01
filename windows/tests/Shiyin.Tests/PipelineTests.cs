@@ -173,6 +173,40 @@ public class PipelineTests
             Assert.Equal(expected[i].Bool("isEcho"), TextRules.IsEcho(Seg(cases[i].GetProperty("segment")), cases[i].GetProperty("system").EnumerateArray().Select(Seg)));
     }
 
+    /// <summary>點一個字從那裡播（R183、M§152.2）：第幾毫秒跟 Mac 一樣</summary>
+    [Fact]
+    public void WordTimes()
+    {
+        var cases = Golden.Fixtures.GetProperty("wordTimeCases").EnumerateArray().ToList();
+        var expected = Items("pipeline/word-times.json").ToList();
+        Assert.Equal(expected.Count, cases.Count);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            var text = cases[i].Str("text")!;
+            var levels = cases[i].GetProperty("levels").EnumerateArray()
+                .SelectMany(l => Enumerable.Repeat((float)Golden.Number(l[1]), (int)Golden.Number(l[0]))).ToArray();
+            var starts = cases[i].GetProperty("at").EnumerateArray().Select(a => (At: a.GetInt32(),
+                Ms: (int)Math.Round(WordTiming.Start(a.GetInt32(), text, Golden.Number(cases[i].Get("duration")), levels) * 1000, MidpointRounding.AwayFromZero)));
+            Assert.Equal(expected[i].GetProperty("starts").EnumerateArray().Select(s => (s.GetProperty("at").GetInt32(), s.GetProperty("ms").GetInt32())), starts);
+        }
+    }
+
+    /// <summary>播放的時間不會早於這一句的開頭、不會晚於結尾，後面的字不會比前面的早（同 Mac 的 testWordTimesStayInsideTheLineAndGoForward）</summary>
+    [Fact]
+    public void WordTimesStayInsideTheLineAndGoForward()
+    {
+        const string text = "好，那 Oatly 的部分我們下週三以前再確認一次，謝謝。";
+        var levels = Enumerable.Range(0, 700).Select(i => i is (>= 150 and < 280) or < 30 ? -70f : -20 - i % 7).ToArray();
+        var last = 0.0;
+        for (var at = 0; at <= text.Length; at++)
+        {
+            var time = WordTiming.Start(at, text, 7, levels);
+            Assert.InRange(time, last, 7);
+            last = time;
+        }
+        Assert.Equal(0, WordTiming.Start(0, text, 7, levels));
+    }
+
     [Fact]
     public void AssignNumbering()
     {

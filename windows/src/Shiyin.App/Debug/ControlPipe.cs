@@ -150,6 +150,10 @@ public static partial class ControlPipe
             case "toggle": host.Player.Toggle(); return Ok;
             // playerclock on|off：假的播放，不出聲、不用 MediaPlayer，照真的時間走（虛擬機沒有音效裝置，驗播放跟隨、播放頭用，design-windows §11.97）
             case "playerclock" when args.Length > 1: host.Player.DebugClock(args[1] == "on"); return Ok;
+            // charat <句子 id> <第幾個字>：那個字在螢幕上的框（實際像素：左 上 寬 高），給真的滑鼠點
+            case "charat" when args.Length > 2 && long.TryParse(args[1], out var charLine) && int.TryParse(args[2], out var charAt):
+                return main?.TranscriptTab.DebugCharacter(charLine, charAt) is { } box
+                    ? new JsonObject { ["left"] = box.X, ["top"] = box.Y, ["width"] = box.Width, ["height"] = box.Height } : new JsonObject { ["error"] = "not shown" };
             // audiooutput on|off|real：當成有、沒有可以出聲的裝置（虛擬機本來就沒有，驗接上裝置之後才把錄音交給播放器）
             case "audiooutput" when args.Length > 1:
                 Platform.AudioOutputs.DebugAvailable = args[1] switch { "on" => true, "off" => false, _ => null };
@@ -856,6 +860,14 @@ public static partial class ControlPipe
             },
             // 逐字稿的播放跟隨（design-windows §11.97）：正在播的那一句、看不看得到、「回到播放位置」出現了沒
             ["follow"] = main?.TranscriptTab.DebugFollow is { } follow ? new JsonObject { ["playing"] = follow.Playing, ["shown"] = follow.Shown, ["away"] = follow.Away } : null,
+            // 一次選好幾句（R182、design-windows §11.102）：選取中嗎、選了哪幾句、下面那一條的字；從那個字開始播（R183）：第幾個字、第幾秒
+            ["selection"] = main?.TranscriptTab.DebugSelection is { } picked
+                ? new JsonObject { ["on"] = picked.On, ["ids"] = new JsonArray([.. picked.Ids.Select(x => (JsonNode)x)]), ["bar"] = picked.Bar } : null,
+            ["lines"] = main?.TranscriptTab.DebugLines is { } lines ? new JsonObject
+            {
+                ["listed"] = lines.Listed, ["editing"] = lines.Editing, ["undo"] = lines.Undo, ["top"] = lines.Top, ["bottom"] = lines.Bottom, ["first"] = lines.First, ["marked"] = lines.Marked,
+            } : null,
+            ["wordPlay"] = main?.TranscriptTab.DebugWordPlay is { } wordPlay ? new JsonObject { ["at"] = wordPlay.At, ["time"] = wordPlay.Time } : null,
             ["topicRanges"] = new JsonArray([.. (main?.State.Detail is { Notes: { } topicNotes } topicDetail
                 ? MindMap.TopicRanges(topicNotes, Math.Max(host.Player.Duration, topicDetail.Meeting.DurationSeconds ?? 0), MindMap.TopicLabel(MeetingLanguages.Interface))
                 : []).Select(r => (JsonNode)new JsonObject { ["branch"] = r.Branch, ["title"] = r.Title, ["start"] = r.Start, ["end"] = r.End })]),
