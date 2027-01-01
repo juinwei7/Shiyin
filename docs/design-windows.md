@@ -1978,7 +1978,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **焦點**：選一句時焦點給那一列，之後的 Delete、Ctrl+C 才不是搜尋框的字；從選單開始選時等選單把焦點還完（`DispatcherQueuePriority.Low`）再給。收起下面那一條之前，焦點在它的按鈕上就先給最近點的那一句，不然會跑到「播放」，接著按空白鍵就開始播。
 - **「是誰說的」** 往上開（`TopEdgeAlignedLeft`）。底部提示往上讓 60（`LiftNotices`）。離開分頁、看人物用 `root.Unloaded`（重新放進畫面時也會來，看 `IsLoaded`）。
 - **改句子的框**：游標已經在最前面、最後面時，輸入框用不到的方向鍵、Home、End、Page Up、Page Down 會漏給清單，焦點就跑到別句去（原本就有的）；在框上擋掉。
-- **驗證**（2027-01-01，虛擬機，真的滑鼠、按鍵、模擬的觸控；state 的 `selection`、`lines`）：Ctrl、Shift、直接點、點兩下、點名字、時間、「接受」、「⋯」；右鍵和下面那一條的拷貝、是誰說的、刪除、復原；Esc、Delete、Ctrl+Delete、Ctrl+C、Ctrl+A 和在搜尋框裡按同樣的鍵；換篩選、精簡、分頁、會議、人物；改到一半、從選單編輯、拆成兩句、開別的對話框；播放中不捲、結束後到下一句捲過去；垃圾桶裡；最後一句捲得到那一條上面；長按選單開始選、手指點、滑動是捲。2,080 句：全選 43 毫秒、刪除 0.3 秒、復原 0.55 秒。淺色、深色、對比主題、英文、最窄的視窗、最大的字都截圖看過。
+- **驗證**（2027-01-01，虛擬機，真的滑鼠、按鍵、模擬的觸控；state 的 `sentences`、`lines`）：Ctrl、Shift、直接點、點兩下、點名字、時間、「接受」、「⋯」；右鍵和下面那一條的拷貝、是誰說的、刪除、復原；Esc、Delete、Ctrl+Delete、Ctrl+C、Ctrl+A 和在搜尋框裡按同樣的鍵；換篩選、精簡、分頁、會議、人物；改到一半、從選單編輯、拆成兩句、開別的對話框；播放中不捲、結束後到下一句捲過去；垃圾桶裡；最後一句捲得到那一條上面；長按選單開始選、手指點、滑動是捲。2,080 句：全選 43 毫秒、刪除 0.3 秒、復原 0.55 秒。淺色、深色、對比主題、英文、最窄的視窗、最大的字都截圖看過。
 
 ### 11.103 從那個字開始播（R183，M§152、D305）
 
@@ -1997,11 +1997,12 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **誰在開會**：`Shiyin.Services/MeetingCalls.cs`（同 Mac 的同名檔，標準答案 `util/meeting-calls.json`）。`MeetingDetector` 每 2 秒把在用麥克風的程式交給它，事件變成 `Prompt`（`Start`、`AutoStart`、`Stop`）或 `Brief`；同一次的 `Brief` 排在前面。
 - **設定**：選單「偵測到線上會議時」（`MeetingDetector.Mode`，兩個鍵同 Mac）。選了就重畫這一頁，三種各有說明。Windows 沒有權限要先問。
 - **倒數**：`MeetingStartCountdown`（`AppHost.MeetingStart`），每 0.5 秒看一次。會議結束的倒數（`MeetingEndCountdown`）又有會議 app 用麥克風時馬上收起。
-- **顯示**：`PromptContent`（`MeetingPrompts.cs`）是一個提醒的字、按鈕、期限，島和右下角的小視窗畫同一份，換秒數時只換字。自動開始的倒數不用系統通知：島關著一律用小視窗。
+- **顯示**：`PromptContent`（`MeetingPrompts.cs`）是一個提醒的字、按鈕、期限，島和右下角的小視窗畫同一份，換秒數時只換字。自動開始的倒數不用系統通知：島關著一律用小視窗（`MeetingPromptWindow`：寬 460 放得下英文的三個按鈕，高度照內容、字變大時跟著長）。瀏覽器的、一般的提醒照舊用系統通知。
 - **開始**：`AppController.StartRecording(folder, app, automatic)`。自動開始的發 `StartedAutomatically`：主視窗在前景時不換畫面；不在前景時換到錄音中的會議，視窗縮小或收在系統匣照舊，不叫出來。
 - **不到 1 分鐘**：`AppController.DiscardBrief`。停止之後 `RecordingFinished` 看是不是這一場：是的話放垃圾桶、動態寫 `brief`、發 `Discarded`（畫面還停在那一場就回到原本看的），不排轉錄、不算統計。
 - **DEBUG**：`--set debugRecordFile=<音檔>`（用檔案當錄音，虛擬機沒有音效裝置）、`--set meetingStartCountdownSeconds=20`；`meetingapp zoom.exe on|off`、`meetingaction <id>`（小視窗開著時按小視窗的）；state 的 `meetingStartCountdown`、`meetingPrompt`、`meetingMuted`。
 - **測試**：`MeetingCallsTests`（標準答案、哪些 app 可以自己開始、三種設定、倒數）、`AppTests.AutomaticRecordings`、`AppTests.UntouchedRecording`、`ServicesTests.MeetingEndCountdownStopsOnlyTheSameRecording`。
+- **驗證**（2027-01-01，虛擬機，`debugRecordFile` 當錄音、`meetingapp` 當會議 app）：倒數 → 自動開始（設定只錄麥克風的也兩邊都錄）→ 不到 1 分鐘進垃圾桶、回到原本的會議、沒有轉錄、沒有再說會議結束；「馬上開始」、標過重點的不丟；「不要再提醒」；倒數中不用麥克風就收起、又連回來取消結束的倒數；自己停掉的用問的、不再自己開始；拾音在前景時不換畫面；縮小、收在系統匣時不跳出來；島、小視窗（中英文）；設定的三個選項存的鍵。
 
 ### 11.105 整理工具：Grok（grok CLI）（R185，M§154、D307、D308）
 
@@ -2014,3 +2015,4 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **介面**：設定頁（「沒有安裝」、狀態那一列、登入按鈕、「選擇」、隱私說明）、引導的「其他」（裝了才有）、失敗橫幅的登入按鈕同 Mac。「這台 Mac」換成「這台電腦」的三條在 `Windows.xcstrings`。
 - **DEBUG**：`--set debugNoCli=YES` 也當成沒有 grok；`state` 的 `tools.grok`、`summarizer` 的 `loggedIn.grok`；`loginrefresh` 也查 grok。
 - **測試**：`GrokCliTests`（參數、環境變數跟 Mac 的原始碼比對、結果和代號的讀法、假的 grok 走一遍）、`ServicesTests.GrokIsACliLikeTheOthers`。
+- **驗證**（2027-01-01，虛擬機，官方的 grok 1.0.122 ARM64 版接本機的假伺服器，沒有連 xAI）：登入狀態、模型清單、測試、整理、提問；額度（429）、登入還在但一直換不到憑證（401）、預設模型不能用（404）、模型名稱不對、沒登入的說明；有中文和空格、超過 260 字的資料夾一樣讀得到代號；暫存刪得掉、沒有留下程序、沒有跳出黑色視窗、`%USERPROFILE%\.grok` 沒有變；設定頁的已登入、沒登入（按鈕開終端機跑 `grok login`）、沒安裝。還沒用真的帳號整理過。

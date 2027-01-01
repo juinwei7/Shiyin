@@ -861,7 +861,7 @@ public static partial class ControlPipe
             // 逐字稿的播放跟隨（design-windows §11.97）：正在播的那一句、看不看得到、「回到播放位置」出現了沒
             ["follow"] = main?.TranscriptTab.DebugFollow is { } follow ? new JsonObject { ["playing"] = follow.Playing, ["shown"] = follow.Shown, ["away"] = follow.Away } : null,
             // 一次選好幾句（R182、design-windows §11.102）：選取中嗎、選了哪幾句、下面那一條的字；從那個字開始播（R183）：第幾個字、第幾秒
-            ["selection"] = main?.TranscriptTab.DebugSelection is { } picked
+            ["sentences"] = main?.TranscriptTab.DebugSelection is { } picked
                 ? new JsonObject { ["on"] = picked.On, ["ids"] = new JsonArray([.. picked.Ids.Select(x => (JsonNode)x)]), ["bar"] = picked.Bar } : null,
             ["lines"] = main?.TranscriptTab.DebugLines is { } lines ? new JsonObject
             {

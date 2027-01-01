@@ -68,17 +68,22 @@ public sealed record PromptContent(MeetingDetector.Prompt? Prompt, string Messag
 public sealed class MeetingPromptWindow : Window
 {
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    readonly StackPanel content;
     public PromptContent Shown { get; }
     public MeetingDetector.Prompt? Prompt => Shown.Prompt;
 
-    public MeetingPromptWindow(PromptContent content)
+    public MeetingPromptWindow(PromptContent shown)
     {
-        Shown = content;
+        Shown = shown;
         Title = L.T("拾音");
-        var message = Ui.Text(content.Text, 14);
-        var buttons = Ui.Row(8, [.. content.Actions.Select((a, i) => (UIElement)Ui.Button(a.Title, () => Perform(a.Id), accent: i == content.Actions.Count - 1))]);
+        WindowPlacement.SetIcon(this);
+        var message = Ui.Text(shown.Text, 14);
+        var buttons = Ui.Row(8, [.. shown.Actions.Select((a, i) => (UIElement)Ui.Button(a.Title, () => Perform(a.Id), accent: i == shown.Actions.Count - 1))]);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        Content = Ui.WindowBackground(new Border { Padding = new Thickness(16), Child = Ui.Column(12, message, buttons) });
+        content = Ui.Column(12, message, buttons);
+        content.VerticalAlignment = VerticalAlignment.Top;
+        content.SizeChanged += (_, _) => Ui.Guard(Fit);
+        Content = Ui.WindowBackground(new Border { Padding = new Thickness(Inset), Child = content });
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsAlwaysOnTop = true;
@@ -88,8 +93,8 @@ public sealed class MeetingPromptWindow : Window
         }
         timer.Tick += (_, _) => Ui.Guard(() =>
         {
-            if (DateTime.UtcNow >= content.Expires) Close();
-            else if (message.Text != content.Text) message.Text = content.Text;
+            if (DateTime.UtcNow >= shown.Expires) Close();
+            else if (message.Text != shown.Text) message.Text = shown.Text;
         });
         Closed += (_, _) => timer.Stop();
     }
@@ -102,16 +107,28 @@ public sealed class MeetingPromptWindow : Window
         action.Run();
     }
 
-    /// <summary>右下角、不搶焦點。寬度放得下英文的三個按鈕</summary>
+    const double Inset = 16;
+
+    /// <summary>右下角、不搶焦點。寬度放得下英文的三個按鈕，高度照內容（字變大、換行時跟著長）</summary>
     public void Show()
     {
-        var area = DisplayArea.Primary.WorkArea;
-        var scale = WindowPlacement.Scale(this);
         WindowPlacement.FollowTheme(this);
         WindowCapture.Track(this);
-        int w = (int)(460 * scale), h = (int)(160 * scale), margin = (int)(20 * scale);
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + area.Width - w - margin, area.Y + area.Height - h - margin, w, h));
+        Place((int)(460 * WindowPlacement.Scale(this)), (int)(144 * WindowPlacement.Scale(this)));
         AppWindow.Show(activateWindow: false);
         timer.Start();
+    }
+
+    void Fit()
+    {
+        AppWindow.ResizeClient(new(AppWindow.ClientSize.Width, (int)Math.Ceiling((content.ActualHeight + Inset * 2) * WindowPlacement.Scale(this))));
+        Place(AppWindow.Size.Width, AppWindow.Size.Height);
+    }
+
+    void Place(int width, int height)
+    {
+        var area = DisplayArea.Primary.WorkArea;
+        var margin = (int)(20 * WindowPlacement.Scale(this));
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + area.Width - width - margin, area.Y + area.Height - height - margin, width, height));
     }
 }
