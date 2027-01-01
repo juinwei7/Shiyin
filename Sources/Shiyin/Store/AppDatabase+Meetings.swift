@@ -254,6 +254,19 @@ extension AppDatabase {
         }
     }
 
+    /// 這場錄音使用者沒有動過（R184.4、design §153.4）：沒有筆記、重點、文件和截圖、提問，標題、與會者沒填
+    func isUntouchedRecording(_ id: Int64) throws -> Bool {
+        try pool.read { db in
+            try Bool.fetchOne(db, sql: """
+                SELECT TRIM(user_notes) = '' AND title = '' AND participants = ''
+                   AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
+                   AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
+                   AND NOT EXISTS (SELECT 1 FROM questions WHERE meeting_id = meetings.id)
+                FROM meetings WHERE id = ?
+                """, arguments: [id]) ?? false
+        }
+    }
+
     func expiredTrash(olderThan days: Int) throws -> [Meeting] {
         let cutoff = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-Double(days) * 86_400))
         return try pool.read { db in

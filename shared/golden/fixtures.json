@@ -1369,6 +1369,23 @@
   {"comment": "右鍵「選取多句」「加入選取」；⇧ 點在還沒選時是開始選", "listed": [1, 2, 3, 4, 5], "steps": [["start", 2], ["start", 4], ["extend", 5], ["end"], ["extend", 3]]},
   {"comment": "全選、換說話者篩選（看不到的拿掉；⇧ 的起點被拿掉就從這一句重新開始）、整個換掉就結束", "listed": [1, 2, 3, 4, 5, 6], "steps": [["toggle", 3], ["selectAll"], ["keep", [2, 4, 6]], ["extend", 6], ["keep", [2, 4, 6]], ["keep", []], ["keep", [1]]]}
  ],
+ "meetingCallCases": [
+  {"name": "用了 5 秒才問、一次通話只問一次、停滿 10 秒後的下一通再問", "using": [["zoom", 2, 40], ["zoom", 60, 80]], "until": 90},
+  {"name": "用不到 5 秒的不算；停不到 10 秒的算同一通", "using": [["slack", 0, 4], ["zoom", 10, 20], ["zoom", 26, 40]], "until": 60},
+  {"name": "兩個 app 同時、其中一個不要再提醒", "using": [["chrome", 0, 20], ["line", 0, 20], ["zoom", 4, 20]], "muted": ["line"], "until": 40},
+  {"name": "錄音中斷線又連回來：停了說一次、再停再說一次", "using": [["zoom", 4, 60], ["zoom", 80, 120]], "recording": [[0, 150]], "until": 150},
+  {"name": "錄音中兩個 app，都停了才算結束", "using": [["zoom", 4, 30], ["chrome", 10, 60]], "recording": [[0, 90]], "until": 90},
+  {"name": "自己停掉、會議還在開：已經錄過，不會又自動開始", "using": [["zoom", 0, 60]], "recording": [[4, 30]], "until": 80},
+  {"name": "自動開始、30 秒就不用了：不到 1 分鐘，也是會議結束", "using": [["line", 0, 30]], "recording": [[12, 60]], "automatic": [["line", 12]], "until": 60},
+  {"name": "自動開始、用了一分鐘以上：只有會議結束", "using": [["zoom", 0, 64]], "recording": [[12, 90]], "automatic": [["zoom", 12]], "until": 90},
+  {"name": "自動開始的停了、別的 app 還在開會：只說不到 1 分鐘", "using": [["line", 0, 30], ["chrome", 0, 70]], "recording": [[12, 90]], "automatic": [["line", 12]], "until": 90},
+  {"name": "自己按的很快就結束：只有會議結束", "using": [["line", 0, 30]], "recording": [[12, 60]], "until": 60},
+  {"name": "按了提醒開始錄、兩秒內就掛掉：照樣知道會議結束了", "using": [["zoom", 0, 11]], "recording": [[10, 60]], "started": [["zoom", 10]], "until": 60},
+  {"name": "會議剛結束才自己按錄音：跟那場會議沒關係", "using": [["zoom", 0, 11]], "recording": [[12, 60]], "until": 60},
+  {"name": "倒數到一半不用了（加入前的預覽畫面），再用滿 5 秒重新問", "using": [["teams", 0, 8], ["teams", 10, 40]], "forget": [["teams", 8]], "until": 60},
+  {"name": "問過了、停不到 10 秒又用：同一通，不再問", "using": [["teams", 0, 8], ["teams", 10, 40]], "until": 60},
+  {"name": "自動開始後先自己停掉，之後的錄音不算自動的", "using": [["line", 0, 50]], "recording": [[12, 20], [24, 80]], "automatic": [["line", 12]], "until": 80}
+ ],
  "copyLinesCases": [
   {"colon": "：", "lines": [["王小明", "先看時程。"], [null, "（雜音）"], ["李大華", "好。"]]},
   {"colon": ": ", "lines": [["Amy", "Let's start."], ["Ben", "OK."]]},

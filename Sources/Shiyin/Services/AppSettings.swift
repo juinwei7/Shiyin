@@ -28,7 +28,8 @@ enum AppSettings {
     static let modelSourceKey = "modelDownloadSource"   // huggingface / hf-mirror（沒有值 = huggingface，design §132.1）
     static let defaultMeetingLanguageKey = "defaultMeetingLanguage"   // zh / en / ja
     static let voiceprintsKey = "voiceprints"
-    static let meetingDetectionKey = "meetingDetection"
+    static let meetingDetectionKey = "meetingDetection"   // 偵測到線上會議時：false 是「不用管」（design §153.1）
+    static let meetingAutoRecordKey = "meetingAutoRecord"   // true 是「自動開始錄音」（R184），預設關
     static let bookmarkHotKeyKey = "bookmarkHotKey"
     static let screenshotHotKeyKey = "screenshotHotKey"
     static let subtitleHotKeyKey = "subtitleHotKey"   // 錄音中 ⌃⌥⌘T 打開或收起字幕視窗（R132.7）
@@ -157,13 +158,19 @@ enum AppSettings {
     /// 用系統的即時動態顯示錄音（macOS 27.3 以上，design §57.5）；設定裡沒有開關了，以前關掉的照舊關著、可以打開（R181.3）
     static var liveActivity: Bool { flag(liveActivityKey, default: true) }
     static var autoStopOnMeetingEnd: Bool { flag(autoStopOnMeetingEndKey, default: true) }
-    /// 會議結束後倒數幾秒自動停止（R95）；DEBUG 可以用 -meetingEndCountdownSeconds 改短
-    static var meetingEndCountdown: Int {
+    /// 偵測到線上會議時提醒、自動開始錄音（R184.1，讀 `MeetingDetector.mode`）
+    static var meetingDetection: Bool { flag(meetingDetectionKey, default: true) }
+    static var meetingAutoRecord: Bool { flag(meetingAutoRecordKey, default: false) }
+    /// 偵測到開會後倒數幾秒自動開始（R184.2）、會議結束後倒數幾秒自動停止（R95）；DEBUG 可以用
+    /// -meetingStartCountdownSeconds、-meetingEndCountdownSeconds 改
+    static var meetingStartCountdown: Int { countdown("meetingStartCountdownSeconds", 5) }
+    static var meetingEndCountdown: Int { countdown("meetingEndCountdownSeconds", 60) }
+    private static func countdown(_ key: String, _ seconds: Int) -> Int {
         #if DEBUG
-        let seconds = UserDefaults.standard.integer(forKey: "meetingEndCountdownSeconds")
-        if seconds > 0 { return seconds }
+        let changed = UserDefaults.standard.integer(forKey: key)
+        if changed > 0 { return changed }
         #endif
-        return 60
+        return seconds
     }
     /// 分享畫面時藏起拾音的視窗（design §53、R77）
     static var hideFromScreenSharing: Bool { flag(hideFromScreenSharingKey, default: false) }

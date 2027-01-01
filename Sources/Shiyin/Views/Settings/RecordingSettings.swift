@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// 設定 → 錄音（R44.5、R181）：錄音來源；提醒、自動停止、錄音島、快捷鍵
@@ -7,6 +8,7 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.inputDeviceKey) private var device = ""
     @AppStorage(AppSettings.micPausedAtStartKey) private var micPausedAtStart = false
     @AppStorage(AppSettings.meetingDetectionKey) private var meetingDetection = true
+    @AppStorage(AppSettings.meetingAutoRecordKey) private var meetingAutoRecord = false
     @AppStorage(AppSettings.autoStopOnMeetingEndKey) private var autoStopOnMeetingEnd = true
     @AppStorage(AppSettings.idleStopKey) private var idleStop = true
     @AppStorage(AppSettings.recordingIslandKey) private var recordingIsland = true
@@ -64,12 +66,17 @@ struct RecordingSettings: View {
 
     @ViewBuilder
     private var reminderRows: some View {
-        // 偵測線上會議（design §21.7、R19.4）
-        Toggle(isOn: $meetingDetection) {
-            Text("偵測到線上會議時提醒錄音")
-            Text("Zoom、Teams、Webex、Google Meet 這些開始用麥克風時問你要不要錄，不會自動開始。")
+        // 偵測線上會議（design §21.7、§153.1、R184.1）
+        Picker(selection: Binding(get: { meetingMode }, set: setMeetingMode)) {
+            Text("提醒我").tag(MeetingDetector.Mode.remind)
+            Text("自動開始錄音").tag(MeetingDetector.Mode.auto)
+            Text("不用管").tag(MeetingDetector.Mode.off)
+        } label: {
+            Text("偵測到線上會議時")
+            Text(verbatim: meetingCaption)
         }
-        ForEach(mutedApps, id: \.self) { bundle in
+        // 「不用管」時沒有提醒可以恢復
+        ForEach(meetingMode == .off ? [] : mutedApps, id: \.self) { bundle in
             SettingsNote(String(localized: "不提醒：\(MeetingDetector.displayName(bundle))")) {
                 Button("恢復提醒") {
                     MeetingDetector.unmute(bundle)
@@ -117,6 +124,30 @@ struct RecordingSettings: View {
         if !conflicts.isEmpty {
             Text("被別的 app 佔用，按了沒有反應：\(MeetingLanguage.uiList(conflicts.map(\.display)))")
                 .font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var meetingMode: MeetingDetector.Mode { MeetingDetector.mode(detects: meetingDetection, autoRecords: meetingAutoRecord) }
+
+    private func setMeetingMode(_ mode: MeetingDetector.Mode) {
+        meetingDetection = mode != .off
+        meetingAutoRecord = mode == .auto
+        // 還沒問過麥克風權限的先問，不要等到開會了才跳（「錄製系統音訊」沒有先問的方法，第一次錄時 macOS 會問）
+        if mode == .auto, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
+    }
+
+    private var meetingCaption: String {
+        // 設定是只錄麥克風的人要知道這裡開始的不一樣（R184.6）
+        let both = source == "mic" ? MeetingLanguage.ui(zh: "會連電腦聲音一起錄，才有對方的聲音。", en: " Computer audio is included, so you can hear the others.") : ""
+        switch meetingMode {
+        case .remind:
+            return String(localized: "Zoom、Teams、Webex、Google Meet 這些開始用麥克風時，問你要不要錄。") + both
+        case .auto:
+            return String(localized: "Zoom、Teams、Webex 這些開始用麥克風時，倒數 5 秒就開始錄。") + both
+                + MeetingLanguage.ui(zh: "瀏覽器裡的 Google Meet 還是會先問你。記得先讓與會者知道。",
+                                     en: " Google Meet in a browser still asks first. Remember to tell everyone you're recording.")
+        case .off:
+            return String(localized: "開會時不提醒，也不會自動開始錄。")
         }
     }
 

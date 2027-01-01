@@ -234,6 +234,23 @@
         }
       }
     },
+    "%@ 正在開會，%lld 秒後開始錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在开会，%lld 秒后开始录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're in a meeting on %@. Recording starts in %lld sec."
+          }
+        }
+      }
+    },
     "%@ 正在開會，要開始錄音嗎？": {
       "extractionState": "manual",
       "localizations": {
@@ -281,6 +298,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ can't use the model %2$@ right now. Choose another model in Settings → Summarizer, or leave it blank to use the default."
+          }
+        }
+      }
+    },
+    "%@ 用麥克風不到 1 分鐘，這段錄音放到垃圾桶了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 用麦克风不到 1 分钟，这段录音放到回收站了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ used the microphone for less than a minute, so that recording was moved to the Trash"
           }
         }
       }
@@ -2908,19 +2942,36 @@
         }
       }
     },
-    "Zoom、Teams、Webex、Google Meet 這些開始用麥克風時問你要不要錄，不會自動開始。": {
+    "Zoom、Teams、Webex 這些開始用麥克風時，倒數 5 秒就開始錄。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zoom、Teams、Webex、Google Meet 这些开始用麦克风时问你要不要录，不会自动开始。"
+            "value": "Zoom、Teams、Webex 这些开始用麦克风时，倒数 5 秒就开始录。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When Zoom, Teams, Webex, Google Meet or a similar app starts using the microphone, Shiyin asks whether to record. It never starts on its own."
+            "value": "When Zoom, Teams, Webex or a similar app starts using the microphone, Shiyin counts down 5 seconds and starts recording."
+          }
+        }
+      }
+    },
+    "Zoom、Teams、Webex、Google Meet 這些開始用麥克風時，問你要不要錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom、Teams、Webex、Google Meet 这些开始用麦克风时，问你要不要录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When Zoom, Teams, Webex, Google Meet or a similar app starts using the microphone, Shiyin asks whether to record."
           }
         }
       }
@@ -4753,6 +4804,23 @@
         }
       }
     },
+    "不到 1 分鐘就結束了，已移到垃圾桶": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不到 1 分钟就结束了，已移到回收站"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended in less than a minute, so it was moved to the Trash"
+          }
+        }
+      }
+    },
     "不在資料夾": {
       "extractionState": "manual",
       "localizations": {
@@ -4970,6 +5038,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "不用了"
+          }
+        }
+      }
+    },
+    "不用管": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不用管"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do nothing"
           }
         }
       }
@@ -6919,19 +7004,19 @@
         }
       }
     },
-    "偵測到線上會議時提醒錄音": {
+    "偵測到線上會議時": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask to record when an online meeting starts"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检测到线上会议时提醒录音"
+            "value": "检测到线上会议时"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When an online meeting starts"
           }
         }
       }
@@ -20691,6 +20776,23 @@
         }
       }
     },
+    "提醒我": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒我"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask me"
+          }
+        }
+      }
+    },
     "提醒與快捷鍵": {
       "extractionState": "manual",
       "localizations": {
@@ -23630,13 +23732,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Meetings are kept for %lld day, then moved to the trash"
+                  "value": "Meetings are kept for %lld day, then moved to the Trash"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Meetings are kept for %lld days, then moved to the trash"
+                  "value": "Meetings are kept for %lld days, then moved to the Trash"
                 }
               }
             }
@@ -31422,6 +31524,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auto-add: %@"
+          }
+        }
+      }
+    },
+    "自動開始錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动开始录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start recording automatically"
           }
         }
       }
@@ -39440,19 +39559,19 @@
         }
       }
     },
-    "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音（打開錄音島時提醒出現在島上）；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒」。": {
+    "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音（打開錄音島時提醒出現在島上）；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒」。常常忘記按的話，到「設定 → 錄音」把「偵測到線上會議時」改成「自動開始錄音」。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开 Zoom、Teams、Google Meet 等线上会议时，拾音会提醒你开始录音（打开录音岛时提醒出现在岛上）；会议好像结束时提醒停止。不想被某个 app 提醒，在提醒上按“不要再提醒”。"
+            "value": "开 Zoom、Teams、Google Meet 等线上会议时，拾音会提醒你开始录音（打开录音岛时提醒出现在岛上）；会议好像结束时提醒停止。不想被某个 app 提醒，在提醒上按“不要再提醒”。常常忘记按的话，到“设置 → 录音”把“检测到线上会议时”改成“自动开始录音”。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you join a Zoom, Teams, Google Meet or other online meeting, Shiyin asks whether to start recording (on the recording island when it's turned on), and reminds you to stop when the meeting seems to be over. To stop the reminders for an app, click “Don't Ask for This App” on the reminder."
+            "value": "When you join a Zoom, Teams, Google Meet or other online meeting, Shiyin asks whether to start recording (on the recording island when it's turned on), and reminds you to stop when the meeting seems to be over. To stop the reminders for an app, click “Don't Ask for This App” on the reminder. If you often forget to start, go to Settings → Recording and change “When an online meeting starts” to “Start recording automatically”."
           }
         }
       }
@@ -39623,6 +39742,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start a new conversation to use it."
+          }
+        }
+      }
+    },
+    "開會時不提醒，也不會自動開始錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开会时不提醒，也不会自动开始录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin won't ask, and won't start recording on its own."
           }
         }
       }
@@ -40565,6 +40701,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shows the recording time and alerts, even in full-screen meetings."
+          }
+        }
+      }
+    },
+    "馬上開始": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "马上开始"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Now"
           }
         }
       }

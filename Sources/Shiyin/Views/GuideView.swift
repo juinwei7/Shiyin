@@ -96,7 +96,7 @@ struct GuideView: View {
                 if LiveActivitySupport.isAvailable {
                     GuideBullet(String(localized: "macOS 27.3 以上，錄音中的時間和按鈕改在系統的即時動態（有動態島的 Mac 在動態島，其他 Mac 在選單列）：點開就能暫停、標記重點、打開拾音、停止並轉錄，錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的即時動態；打開「設定 → 一般」的「分享畫面時藏起拾音的視窗」就改用錄音島，對方看不到。"))
                 }
-                GuideBullet(String(localized: "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音（打開錄音島時提醒出現在島上）；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒」。"))
+                GuideBullet(String(localized: "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音（打開錄音島時提醒出現在島上）；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒」。常常忘記按的話，到「設定 → 錄音」把「偵測到線上會議時」改成「自動開始錄音」。"))
                 // 定時停止（design §84、R110）
                 GuideBullet(String(localized: "錄一場不會一直守著的線上分享、講座時，按錄音畫面計時旁邊的「定時停止」，選 1 小時後、2 小時後或「指定時間…」（例如 16:00），時間到拾音會自己停止並轉錄，暫停也照算。選單列的拾音圖示、「檔案」選單也可以設定或取消。"))
                 // 匯出的進度（design §94、R120）

@@ -550,6 +550,10 @@ final class AppModel {
     var importingCount = 0
     /// 偵測線上會議（design §21.7；MeetingDetection.swift）
     @ObservationIgnored let meetingDetector = MeetingDetector()
+    /// 偵測到開會、自動開始錄音的倒數（R184、design §153.3）；自動開始的是哪一場、原本在看哪一場、是不是不到 1 分鐘就結束了（§153.4）
+    @ObservationIgnored var meetingStartTask: Task<Void, Never>?
+    var meetingStartDeadline: Date?
+    @ObservationIgnored var automaticRecording: (id: Int64, before: Int64?, brief: String?)?
     /// 會議結束的倒數（R95）：時間到時還在錄同一場、會議 app 沒有又開始用麥克風，就停止並轉錄
     @ObservationIgnored var meetingEndTask: Task<Void, Never>?
     var meetingEndDeadline: Date?
@@ -692,6 +696,7 @@ final class AppModel {
         // 偵測線上會議、提醒錄音（design §21.7、R19.4）
         meetingDetector.isRecording = { [weak self] in self?.recorder.isRecording ?? false }
         meetingDetector.onPrompt = { [weak self] in self?.showMeetingPrompt($0) }
+        meetingDetector.onBrief = { [weak self] in self?.discardBriefRecording($0) }
         notifier.onMeetingAction = { [weak self] action, bundle in self?.handleMeetingAction(action, bundle: bundle) }
         notifier.onIdleAction = { [weak self] action in
             guard let self else { return }

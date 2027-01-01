@@ -2,8 +2,8 @@ import AppKit
 import CoreAudio
 import SwiftUI
 
-/// 偵測線上會議（design §21.7、R19.4、D31）：已知的會議 app 開始用麥克風、拾音沒在錄音時提醒開始；
-/// 錄音期間用過麥克風的會議 app 都停了，提醒停止。只提醒，不自動開始或停止
+/// 偵測線上會議（design §21.7、§153、R19.4、R184）：每 2 秒看哪些會議 app 在用麥克風，交給 `MeetingCalls` 判斷；
+/// 要提醒、要自動開始、會議好像結束了，都交給 AppModel
 @MainActor
 final class MeetingDetector {
     struct MeetingApp: Equatable {
@@ -13,8 +13,13 @@ final class MeetingDetector {
 
     enum Prompt: Equatable {
         case start(MeetingApp)
+        /// 設定是自動開始（R184）：倒數完開始錄
+        case autoStart(MeetingApp)
         case stop(MeetingApp)
     }
+
+    /// 偵測到線上會議時（R184.1）
+    enum Mode: String, CaseIterable { case remind, auto, off }
 
     /// 已知的會議 app
     nonisolated static let meetingApps: [String: String] = [
@@ -31,16 +36,14 @@ final class MeetingDetector {
 
     /// 要提醒時呼叫（AppModel 決定用通知還是浮動視窗）
     var onPrompt: ((Prompt) -> Void)?
-    /// 現在有會議 app 在用麥克風（R95：倒數完時會議又開始了就不停止）
-    var meetingAppActive: Bool { !activeSince.isEmpty }
+    /// 自動開始這場錄音的 app 不到 1 分鐘就不用麥克風了（R184.4）
+    var onBrief: ((MeetingApp) -> Void)?
+    /// 現在有會議 app 在用麥克風（R95：倒數時會議又開始了就不停止）
+    var meetingAppActive: Bool { calls.active }
     var isRecording: () -> Bool = { false }
 
     private var timer: Timer?
-    private var activeSince: [String: Date] = [:]
-    private var inactiveSince: [String: Date] = [:]
-    private var promptedThisCall: Set<String> = []
-    private var usedDuringRecording: Set<String> = []
-    private var stopPrompted = false
+    private var calls = MeetingCalls()
     /// 正在背景問系統哪些 app 在用麥克風：還沒回來就不再問
     private var querying = false
     #if DEBUG
@@ -48,8 +51,19 @@ final class MeetingDetector {
     var simulated: [String: Bool] = [:]
     #endif
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: AppSettings.meetingDetectionKey) == nil
-        ? true : UserDefaults.standard.bool(forKey: AppSettings.meetingDetectionKey) }
+    /// 存兩個鍵（design §153.1）：舊版讀到「自動」時是「提醒我」
+    nonisolated static func mode(detects: Bool, autoRecords: Bool) -> Mode { !detects ? .off : autoRecords ? .auto : .remind }
+    static var mode: Mode { mode(detects: AppSettings.meetingDetection, autoRecords: AppSettings.meetingAutoRecord) }
+
+    /// 自動開始錄，還是用問的（R184.3、R184.7）：瀏覽器用麥克風不一定是在開會；這次通話錄過一段、自己停掉的不能又開始
+    nonisolated static func startsItself(_ bundleID: String, recorded: Bool, mode: Mode) -> Bool {
+        mode == .auto && !recorded && meetingApps[bundleID] != nil
+    }
+
+    /// 現在正在用麥克風（倒數時每 0.5 秒看一次）
+    func isUsing(_ app: MeetingApp) -> Bool { calls.isUsing(app.bundleID) }
+    func startedRecording(for bundleID: String, automatically: Bool) { calls.startedRecording(for: bundleID, automatically: automatically) }
+    func forget(_ app: MeetingApp) { calls.forget(app.bundleID) }
 
     static var muted: [String] { UserDefaults.standard.stringArray(forKey: mutedKey) ?? [] }
 
@@ -79,7 +93,7 @@ final class MeetingDetector {
 
     /// 問系統要一個一個程序問，一次十幾毫秒：在背景問（原本在主執行緒，每 2 秒掉一兩格，2026-12-22 量的）
     private func tick() {
-        guard Self.enabled else { evaluate([]); return }
+        guard Self.mode != .off else { evaluate([]); return }
         guard !querying else { return }
         querying = true
         Task.detached(priority: .utility) { [weak self] in
@@ -90,46 +104,26 @@ final class MeetingDetector {
 
     private func queried(_ using: Set<String>) {
         querying = false
-        evaluate(Self.enabled ? simulating(using) : [])
+        evaluate(Self.mode == .off ? [] : simulating(using))
     }
 
     private func evaluate(_ using: Set<String>) {
-        let now = Date()
-        let recording = isRecording()
-        for bundle in Set(activeSince.keys).union(using) {
-            if using.contains(bundle) {
-                inactiveSince[bundle] = nil
-                if activeSince[bundle] == nil { activeSince[bundle] = now }
-                if recording { usedDuringRecording.insert(bundle) }
-                // 持續用麥克風 5 秒、這次通話還沒提醒過、沒有選「不要再提醒」
-                if !recording, !promptedThisCall.contains(bundle), !Self.muted.contains(bundle),
-                   now.timeIntervalSince(activeSince[bundle]!) >= 5 {
-                    promptedThisCall.insert(bundle)
-                    log.info("meeting app started using the microphone: \(bundle, privacy: .public)")
-                    onPrompt?(.start(MeetingApp(bundleID: bundle, name: Self.displayName(bundle))))
-                }
-            } else {
-                // 停止用麥克風 10 秒才算這次通話結束
-                if inactiveSince[bundle] == nil { inactiveSince[bundle] = now }
-                if now.timeIntervalSince(inactiveSince[bundle]!) >= 10 {
-                    activeSince[bundle] = nil
-                    inactiveSince[bundle] = nil
-                    promptedThisCall.remove(bundle)
-                }
-            }
-        }
-        if recording {
-            // 錄音期間用過麥克風的會議 app 都停了 10 秒：會議好像結束了
-            if !stopPrompted, let any = usedDuringRecording.first, usedDuringRecording.allSatisfy({ activeSince[$0] == nil }) {
-                stopPrompted = true
+        for event in calls.update(now: Date(), using: using, recording: isRecording(), muted: Set(Self.muted)) {
+            switch event {
+            case .start(let id, let recorded):
+                log.info("meeting app started using the microphone: \(id, privacy: .public)")
+                onPrompt?(Self.startsItself(id, recorded: recorded, mode: Self.mode) ? .autoStart(Self.app(id)) : .start(Self.app(id)))
+            case .brief(let id):
+                log.info("meeting app used the microphone for less than a minute: \(id, privacy: .public)")
+                onBrief?(Self.app(id))
+            case .stop(let id):
                 log.info("meeting apps stopped using the microphone")
-                onPrompt?(.stop(MeetingApp(bundleID: any, name: Self.displayName(any))))
+                onPrompt?(.stop(Self.app(id)))
             }
-        } else {
-            usedDuringRecording = []
-            stopPrompted = false
         }
     }
+
+    private static func app(_ id: String) -> MeetingApp { MeetingApp(bundleID: id, name: displayName(id)) }
 
     /// 正在用麥克風的已知會議 app（拾音自己、系統程序不算）
     nonisolated private static func runningMeetingApps() -> Set<String> {
@@ -226,7 +220,7 @@ final class MeetingDetector {
     }
 }
 
-/// 沒有通知權限時的提醒：不搶焦點的小浮動視窗，右上角，30 秒後自己收起（design §21.7）
+/// 沒有通知權限時的提醒：不搶焦點的小浮動視窗，右上角，30 秒後自己收起（design §21.7）；倒數的到期限才收起（§153.3）
 @MainActor
 final class MeetingPromptPanel {
     static let shared = MeetingPromptPanel()
@@ -243,7 +237,8 @@ final class MeetingPromptPanel {
     private(set) var showsStopTimer = false
 
     /// prompt 是 nil：定時停止的倒數（R110.3）
-    func show(_ prompt: MeetingDetector.Prompt?, actions: [(id: String, title: String, action: () -> Void)], message: String) {
+    func show(_ prompt: MeetingDetector.Prompt?, actions: [(id: String, title: String, action: () -> Void)], message: String,
+              deadline: Date? = nil, countdown: ((Int) -> String)? = nil) {
         close()
         showsStopTimer = prompt == nil
         var map: [String: () -> Void] = [:]
@@ -253,8 +248,9 @@ final class MeetingPromptPanel {
         current = prompt
         if quiet { return }
         #endif
-        let content = MeetingPromptView(message: message, buttons: actions.map { item in (item.title, map[item.id]!) })
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 120),
+        let content = MeetingPromptView(message: message, deadline: deadline, countdown: countdown,
+                                        buttons: actions.map { item in (item.title, map[item.id]!) })
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 120),
                             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -270,10 +266,15 @@ final class MeetingPromptPanel {
         if let screen = NSScreen.main?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: screen.maxX - panel.frame.width - 16, y: screen.maxY - panel.frame.height - 16))
         }
+        #if DEBUG
+        // 驗證用：同錄音島，放在桌面層，不會出現在使用者的畫面上（design §57.3）
+        if UserDefaults.standard.bool(forKey: "debugIslandBehind") { panel.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)) + 1) }
+        #endif
         panel.orderFrontRegardless()
         self.panel = panel
+        let seconds = deadline.map { max(0, $0.timeIntervalSinceNow) + 2 } ?? 30
         closeTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(30))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.close()
         }
@@ -295,13 +296,19 @@ final class MeetingPromptPanel {
 
 private struct MeetingPromptView: View {
     let message: String
+    let deadline: Date?
+    let countdown: ((Int) -> String)?
     let buttons: [(String, () -> Void)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(message, systemImage: "waveform.circle.fill")
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let deadline, let countdown {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in label(countdown(StopTimer.secondsLeft(deadline, now: context.date))) }
+                } else {
+                    label(message)
+                }
+            }
             HStack {
                 Spacer()
                 ForEach(Array(buttons.enumerated()), id: \.offset) { index, button in
@@ -314,7 +321,13 @@ private struct MeetingPromptView: View {
             }
         }
         .padding(16)
-        .frame(width: 360)
+        .frame(width: 420)   // 英文的三個按鈕在 360 放不下，「Don't Ask for This App」會被截掉
         .tint(.celadon)
+    }
+
+    private func label(_ text: String) -> some View {
+        Label(text, systemImage: "waveform.circle.fill")
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

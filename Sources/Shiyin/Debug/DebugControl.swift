@@ -620,6 +620,7 @@ enum DebugControl {
             let text: String
             switch current {
             case .start(let app): text = "start:\(app.bundleID)"
+            case .autoStart(let app): text = "auto:\(app.bundleID)"
             case .stop(let app): text = "stop:\(app.bundleID)"
             case nil:
                 // 會議的提醒以外，開著的是定時停止的倒數（R110.3）
@@ -629,7 +630,7 @@ enum DebugControl {
             let actions = RecordingIsland.isEnabled ? (RecordingIsland.shared.state.prompt?.actions.map(\.id) ?? []).sorted()
                 : MeetingPromptPanel.shared.actions.keys.sorted()
             write(["prompt": text, "actions": actions, "muted": MeetingDetector.muted,
-                   "countdown": model.meetingEndDeadline.map { max(0, $0.timeIntervalSinceNow) } ?? -1,
+                   "countdown": (model.meetingStartDeadline ?? model.meetingEndDeadline).map { max(0, $0.timeIntervalSinceNow) } ?? -1,
                    "recording": model.recorder.isRecording], to: args[1])
         case "meetingaction": RecordingIsland.isEnabled ? RecordingIsland.shared.perform(args[1]) : MeetingPromptPanel.shared.perform(args[1])
         // 即時翻譯、字幕視窗（design §106.8）

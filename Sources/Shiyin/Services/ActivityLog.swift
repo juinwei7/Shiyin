@@ -20,7 +20,7 @@ final class ActivityLog {
         var meetingId: Int64?
         /// 當時的會議標題（會議刪了才用，平常顯示現在的標題）；分享的是分享的標題
         var title: String?
-        /// 錯誤的第一行、待確認幾題、自動停止的原因（idle、timer、meetingEnd）、分享的人
+        /// 錯誤的第一行、待確認幾題、自動停止的原因（idle、timer、meetingEnd、brief）、分享的人
         var detail: String?
         var shareId: String?
         /// 分享的內容更新了（不是第一次分享）
@@ -69,7 +69,7 @@ final class ActivityLog {
 
     // MARK: 這台的事
 
-    /// 錄音存好、排了轉錄（reason：idle、timer、meetingEnd 是自動停止的原因）
+    /// 錄音存好、排了轉錄（reason：idle、timer、meetingEnd 是自動停止的原因；brief 是太短、放到垃圾桶的，沒有排轉錄）
     func recorded(meetingId: Int64, title: String, reason: String?) {
         add(Item(id: UUID().uuidString, kind: .recorded, date: Date(), meetingId: meetingId, title: title, detail: reason))
     }
@@ -337,6 +337,7 @@ extension ActivityLog.Item {
             case "idle": detail += "\n" + String(localized: "30 分鐘沒有人說話，已自動停止")
             case "timer": detail += "\n" + String(localized: "已到設定的時間，自動停止")
             case "meetingEnd": detail += "\n" + String(localized: "會議結束，已自動停止")
+            case "brief": detail += "\n" + String(localized: "不到 1 分鐘就結束了，已移到垃圾桶")   // 自動開始的（R184.4）
             default: break
             }
             return (String(localized: "錄音完成"), detail)

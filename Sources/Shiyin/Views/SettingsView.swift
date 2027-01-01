@@ -69,7 +69,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .templates: [String(localized: "要產生的段落"), String(localized: "自訂段落"), String(localized: "設為預設範本")]
         case .recording:
             [String(localized: "錄音來源"), String(localized: "麥克風"),
-             String(localized: "偵測到線上會議時提醒錄音"), String(localized: "自動停止錄音"), String(localized: "在螢幕上方顯示錄音島"),
+             String(localized: "偵測到線上會議時"), String(localized: "自動開始錄音"), String(localized: "自動停止錄音"),
+             String(localized: "在螢幕上方顯示錄音島"),
              String(localized: "提醒與快捷鍵"), String(localized: "全域快捷鍵"), String(localized: "標記重點"), String(localized: "截圖"),
              String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
         case .transcription:

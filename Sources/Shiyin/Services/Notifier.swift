@@ -50,7 +50,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func meetingPrompt(_ prompt: MeetingDetector.Prompt) {
         let content = UNMutableNotificationContent()
         switch prompt {
-        case .start(let app):
+        // 自動開始的倒數不用通知（design §153.3）
+        case .start(let app), .autoStart(let app):
             content.title = String(localized: "\(app.name) 正在開會")
             content.body = String(localized: "要開始錄音嗎？")
             content.categoryIdentifier = "MEETING_START"
