@@ -201,7 +201,7 @@ public sealed class AppHost
         // 動態（R146、D234）：存在 SHIYIN_HOME，不進資料庫
         Activity = new ActivityLog(Path.Combine(Paths.Home, "activity.json"));
         Announcements = new Announcements(Enterprise, Activity);
-        Detector = new MeetingDetector(new ConsentStoreMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
+        Detector = new MeetingDetector(new WindowsMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
         Controller = new AppController(Db, Settings, Paths, Models, Runner, Recorder, Decoder, new ExportPlatform(this), Version)
         {
             Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise, Activity = Activity, Detector = Detector,
@@ -216,6 +216,7 @@ public sealed class AppHost
             Recorder.Stop();
             Post(() => Notifier.MeetingEndStopped(id, title));
         });
+        MeetingEnd.Allowed = () => Settings.AutoStopOnMeetingEnd && Detector.Setting != MeetingDetector.Mode.Off;
         MeetingStart = new MeetingStartCountdown(Detector, () => Recorder.IsRecording, app => Post(() => Controller.StartRecording(null, app.Id, automatic: true)));
         // DEBUG 用 --set meetingEndCountdownSeconds=8、meetingStartCountdownSeconds=20 改（同 Mac 的 -meetingEndCountdownSeconds、-meetingStartCountdownSeconds）
         int Countdown(string key, int seconds) => Debug && int.TryParse(Settings.String(key), out var changed) && changed > 0 ? changed : seconds;
@@ -377,7 +378,9 @@ public sealed class AppHost
         mcpChanged = Shiyin.Services.Mcp.McpChangeNotice.Observe(Paths.Home, () => Post(Controller.ExternalChange));
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
         // 自動開始的那場不到 1 分鐘（R184.4）：先停掉，同一次的「會議好像結束了」排在後面、看到沒在錄就不顯示
-        Detector.Brief += app => Post(() => Controller.DiscardBrief(app.Name));
+        Detector.Brief += _ => Post(Controller.DiscardBrief);
+        // 開始不了（R184.2）：錯誤的對話框在主視窗上，人在會議裡看不到
+        Controller.StartFailed += app => Post(() => ShowMeetingPrompt?.Invoke(new MeetingDetector.Prompt.StartFailed(app)));
         // 自己開始錄了：自動開始的倒數不用了
         Recorder.Started += MeetingStart.Cancel;
         Detector.Start();

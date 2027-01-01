@@ -1378,13 +1378,16 @@
   {"name": "自己停掉、會議還在開：已經錄過，不會又自動開始", "using": [["zoom", 0, 60]], "recording": [[4, 30]], "until": 80},
   {"name": "自動開始、30 秒就不用了：不到 1 分鐘，也是會議結束", "using": [["line", 0, 30]], "recording": [[12, 60]], "automatic": [["line", 12]], "until": 60},
   {"name": "自動開始、用了一分鐘以上：只有會議結束", "using": [["zoom", 0, 64]], "recording": [[12, 90]], "automatic": [["zoom", 12]], "until": 90},
-  {"name": "自動開始的停了、別的 app 還在開會：只說不到 1 分鐘", "using": [["line", 0, 30], ["chrome", 0, 70]], "recording": [[12, 90]], "automatic": [["line", 12]], "until": 90},
+  {"name": "自動開始的停了、別的 app 還在開會：說還有誰", "using": [["line", 0, 30], ["chrome", 0, 70], ["zoom", 20, 70]], "recording": [[12, 90]], "automatic": [["line", 12]], "until": 90},
+  {"name": "自動開始的停了，別的早就停了、跟它一起停的都不算還在開；停不到 10 秒的算", "using": [["line", 0, 30], ["chrome", 0, 16], ["teams", 0, 30], ["zoom", 14, 34]], "recording": [[12, 90]], "automatic": [["line", 12]], "until": 90},
   {"name": "自己按的很快就結束：只有會議結束", "using": [["line", 0, 30]], "recording": [[12, 60]], "until": 60},
   {"name": "按了提醒開始錄、兩秒內就掛掉：照樣知道會議結束了", "using": [["zoom", 0, 11]], "recording": [[10, 60]], "started": [["zoom", 10]], "until": 60},
   {"name": "會議剛結束才自己按錄音：跟那場會議沒關係", "using": [["zoom", 0, 11]], "recording": [[12, 60]], "until": 60},
   {"name": "倒數到一半不用了（加入前的預覽畫面），再用滿 5 秒重新問", "using": [["teams", 0, 8], ["teams", 10, 40]], "forget": [["teams", 8]], "until": 60},
   {"name": "問過了、停不到 10 秒又用：同一通，不再問", "using": [["teams", 0, 8], ["teams", 10, 40]], "until": 60},
-  {"name": "自動開始後先自己停掉，之後的錄音不算自動的", "using": [["line", 0, 50]], "recording": [[12, 20], [24, 80]], "automatic": [["line", 12]], "until": 80}
+  {"name": "自動開始後先自己停掉，之後的錄音不算自動的", "using": [["line", 0, 50]], "recording": [[12, 20], [24, 80]], "automatic": [["line", 12]], "until": 80},
+  {"name": "拾音打開時就已經在開會：只用問的；結束之後的下一通照常", "using": [["zoom", 0, 30], ["zoom", 50, 70]], "already": [["zoom", 0]], "until": 80},
+  {"name": "問的時候別的 app 正在倒數：晚點再問，直到可以問", "using": [["teams", 0, 30]], "later": [["teams", 8], ["teams", 10]], "until": 40}
  ],
  "copyLinesCases": [
   {"colon": "：", "lines": [["王小明", "先看時程。"], [null, "（雜音）"], ["李大華", "好。"]]},

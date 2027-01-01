@@ -8,10 +8,10 @@ public sealed class MeetingCalls
 {
     public abstract record Event(string App)
     {
-        /// <summary>開始開會、沒在錄。Recorded：這次通話已經錄過一段，停掉的不能又自動開始，只用問的（R184.7）</summary>
+        /// <summary>開始開會、沒在錄。Recorded：這次通話已經錄過一段（停掉的不能又自動開始），或拾音打開時就已經在開：只用問的（R184.7）</summary>
         public sealed record Start(string App, bool Recorded) : Event(App);
-        /// <summary>自動開始這場錄音的 app 不到 1 分鐘就不用麥克風了（R184.4）</summary>
-        public sealed record Brief(string App) : Event(App);
+        /// <summary>自動開始這場錄音的 app 不到 1 分鐘就不用麥克風了（R184.4）。Others：還在開會的別的 app</summary>
+        public sealed record Brief(string App, IReadOnlyList<string> Others) : Event(App);
         /// <summary>錄音期間用過麥克風的都停了</summary>
         public sealed record Stop(string App) : Event(App);
     }
@@ -44,6 +44,12 @@ public sealed class MeetingCalls
         }
         automatic = automatically ? app : null;
     }
+
+    /// <summary>拾音剛打開、剛從「不用管」改回來時就已經在用的：不知道是不是自己停掉的，只用問的</summary>
+    public void AlreadyRunning(IEnumerable<string> apps) => recorded.UnionWith(apps);
+
+    /// <summary>現在不能問（別的 app 正在倒數）：下一次看的時候再問</summary>
+    public void AskLater(string app) => asked.Remove(app);
 
     /// <summary>倒數到一半不用麥克風了：再用滿 5 秒要再問一次（很多會議 app 加入前的預覽畫面會先用一下）</summary>
     public void Forget(string app)
@@ -84,7 +90,9 @@ public sealed class MeetingCalls
                 if (app == automatic)
                 {
                     automatic = null;
-                    if (since - activeSince[app] < BriefUnder) events.Add(new Event.Brief(app));
+                    if (since - activeSince[app] < BriefUnder)
+                        events.Add(new Event.Brief(app, [.. activeSince.Keys.Where(o => o != app && (!inactiveSince.TryGetValue(o, out var at) || now - at < EndsAfter))
+                                                                            .Order(StringComparer.Ordinal)]));
                 }
                 Forget(app);
             }

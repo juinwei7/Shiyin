@@ -230,7 +230,7 @@ public sealed class Notifier
             // 「停止並轉錄」「繼續錄」都取消會議結束的倒數（R95）
             case NotificationLinks.Link.Prompt { Action: "stop" }: host.MeetingEnd.Cancel(); host.Recorder.Stop(); break;
             case NotificationLinks.Link.Prompt { Action: "continue", App: "idle" }: host.Recorder.ContinueAfterIdle(); break;   // 忘了停止錄音（R48.1）
-            case NotificationLinks.Link.Prompt { Action: "continue" }: host.MeetingEnd.Cancel(); break;   // 繼續錄
+            case NotificationLinks.Link.Prompt { Action: "continue" }: host.MeetingEnd.Continue(); break;   // 繼續錄
             case NotificationLinks.Link.Prompt: break;
             case NotificationLinks.Link.OpenShare { Id: var share }: host.ShowShared?.Invoke(share); break;
             // 公告的通知（M§123.2）：打開動態、展開那一則

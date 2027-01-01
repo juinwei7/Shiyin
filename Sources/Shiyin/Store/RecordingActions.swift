@@ -8,16 +8,19 @@ extension AppModel {
     // MARK: 錄音（R1、R2）
 
     func toggleRecording() {
-        if recorder.isRecording { recorder.stop() } else { startRecording() }
+        guard recorder.isRecording else { return startRecording() }
+        // 看到倒數就按錄音，剛好跟倒數完自動開始撞在一起：是要錄，不是要停
+        if let started = meetingAppRecording, started.automatic, started.id == recorder.meetingId, recorder.elapsed < 1.5 { return }
+        recorder.stop()
     }
 
     /// 怎麼開始的（R184、design §153.3）
     enum RecordingOrigin {
         case button
         /// 按了「要開始錄音嗎？」的「開始錄音」、倒數的「馬上開始」（哪個會議 app）
-        case prompt(String)
+        case prompt(MeetingDetector.MeetingApp)
         /// 偵測到開會、倒數完自動開始
-        case automatic(String)
+        case automatic(MeetingDetector.MeetingApp)
     }
 
     func startRecording(from origin: RecordingOrigin = .button) {
@@ -28,7 +31,7 @@ extension AppModel {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         let now = Date()
-        let (app, automatically): (String?, Bool) = switch origin {
+        let (app, automatic): (MeetingDetector.MeetingApp?, Bool) = switch origin {
         case .button: (nil, false)
         case .prompt(let app): (app, false)
         case .automatic(let app): (app, true)
@@ -40,16 +43,17 @@ extension AppModel {
             let meeting = try db.insertMeeting(Meeting(
                 meetingDate: DateText.string(now), sourceFilename: String(localized: "錄音 \(formatter.string(from: now))"),
                 templateId: AppSettings.defaultTemplate, source: "recording", channels: source,
-                folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                // 自動開始的不放進剛好開著的資料夾：那時候不是在看拾音
+                folderId: automatic ? nil : currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
                 audioExtension: nil)
+            meetingAppRecording = app.map { (meeting.id!, $0, automatic, before, false) }
             startRecorder(meeting, source: source)
+            // 沒有權限、音源開不起來：空的會議已經刪掉了（recordingFinished），留在原本的畫面
+            guard recorder.isRecording || recorder.isAskingPermission else { return }
             reload()
-            if let app { meetingDetector.startedRecording(for: app, automatically: automatically) }
-            if automatically {
-                automaticRecording = (meeting.id!, before, nil)
-                // 正在用拾音做別的事（可能打字打到一半）：不換畫面，工具列、側欄看得到在錄
-                if NSApp.isActive { return }
-            }
+            if let app { meetingDetector.startedRecording(for: app.bundleID, automatically: automatic) }
+            // 正在用拾音做別的事（可能打字打到一半）：不換畫面，工具列、側欄看得到在錄
+            if automatic, NSApp.isActive { return }
             showTrash = false
             sidebarMode = .meetings   // 停在詞彙、人物頁時按快捷鍵開始錄音：切到會議才看得到錄音畫面（同 reveal）
             selection = meeting.id
@@ -137,8 +141,8 @@ extension AppModel {
     /// 錄音結束：把錄音檔接到會議上並排轉錄（R2.5）
     func recordingFinished(_ result: Recorder.Result) {
         defer { meetingEndStopped = nil }
-        let automatic = automaticRecording.flatMap { $0.id == result.meetingId ? $0 : nil }
-        automaticRecording = nil
+        let meetingApp = meetingAppRecording.flatMap { $0.id == result.meetingId ? $0 : nil }
+        meetingAppRecording = nil
         MeetingPromptPanel.shared.close()   // 還開著的「要停止錄音嗎？」不用了
         closeStopTimerPrompt()   // 定時停止的倒數（按了停止、倒數完）
         GlobalHotKey.shared.apply(recording: false)   // 不錄音時只留 ⌃⌥⌘R
@@ -159,6 +163,7 @@ extension AppModel {
                 if let file = result.file { try? FileManager.default.removeItem(at: file) }
                 try db.deleteMeeting(result.meetingId)
                 reload()
+                if result.file == nil, let meetingApp { showMeetingPrompt(.startFailed(meetingApp.app)) }
                 return
             }
             let destination = Paths.audioDir.appendingPathComponent("\(result.meetingId).wav")
@@ -169,8 +174,8 @@ extension AppModel {
                 meeting.audioFile = destination.lastPathComponent
                 if result.duration > 0 { meeting.durationSeconds = Int(result.duration.rounded()) }
                 try db.updateMeeting(meeting)
-                if let automatic, let app = automatic.brief {
-                    try discarded(meeting, app: app, before: automatic.before)
+                if let meetingApp, meetingApp.brief {
+                    try discarded(meeting, app: meetingApp.app.name, before: meetingApp.before)
                     return
                 }
                 // 沒人說話太久而自動停止：只轉錄到最後說話後 15 秒（design §35.3、R48.3）

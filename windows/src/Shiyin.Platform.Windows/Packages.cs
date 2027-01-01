@@ -59,7 +59,25 @@ public static partial class Packages
         return new string(buffer).TrimEnd('\0');
     }
 
+    /// <summary>這個程序屬於哪個套件（套件家族名稱，小寫）；沒有封裝的、讀不到是 null</summary>
+    public static string? FamilyOf(int pid)
+    {
+        var process = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (process == 0) return null;
+        try
+        {
+            uint length = 0;
+            if (GetPackageFamilyName(process, ref length, null) != ErrorInsufficientBuffer) return null;
+            var name = new char[length];
+            return GetPackageFamilyName(process, ref length, name) == 0 ? new string(name).TrimEnd('\0').ToLowerInvariant() : null;
+        }
+        finally { Native.CloseHandle(process); }
+    }
+
     const int ErrorInsufficientBuffer = 122;
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetPackageFamilyName(IntPtr process, ref uint length, [Out] char[]? name);
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int GetPackagesByPackageFamily(string packageFamilyName, ref uint count, [Out] IntPtr[]? packageFullNames,

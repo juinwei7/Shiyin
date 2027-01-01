@@ -721,6 +721,22 @@ public static partial class ControlPipe
             case "meetingapp" when args.Length > 2:
                 host.Detector.Simulated[args[1]] = args[2] == "on";
                 return Ok;
+            case "micusage":   // micusage [次數]：現在誰在用麥克風，兩個來源分開列（design-windows §12.4）；給次數就連續看，量時間、有沒有漏控制代碼和記憶體
+            {
+                var usage = new WindowsMicrophoneUsage();
+                var times = args.Length > 1 ? int.Parse(args[1]) : 1;
+                using var self = System.Diagnostics.Process.GetCurrentProcess();
+                (int Handles, long KB) Used() { self.Refresh(); return (self.HandleCount, self.PrivateMemorySize64 / 1024); }
+                usage.AppsUsingMicrophone();
+                var (first, watch) = (Used(), System.Diagnostics.Stopwatch.StartNew());
+                for (var i = 0; i < times; i++) usage.AppsUsingMicrophone();
+                var (each, last) = (watch.Elapsed.TotalMilliseconds / times, Used());
+                return new JsonObject
+                {
+                    ["capturing"] = new JsonArray([.. usage.Capturing().Order().Select(x => (JsonNode)x)]), ["recorded"] = new JsonArray([.. usage.Recorded().Order().Select(x => (JsonNode)x)]),
+                    ["ms"] = Math.Round(each, 2), ["handles"] = last.Handles - first.Handles, ["privateKB"] = last.KB - first.KB,
+                };
+            }
             // 錄音島（design-windows §11.21、M§57.3）：island hover on|off（等於滑鼠移上去、移開）；meetingaction <later|mute|start|continue|stop>（按島上偵測會議的按鈕）
             case "island" when args.Length > 2 && args[1] == "hover": app.Island?.SetHover(args[2] == "on"); return Ok;
             case "meetingaction" when args.Length > 1:
@@ -930,11 +946,12 @@ public static partial class ControlPipe
             {
                 ["kind"] = asking.Prompt switch
                 {
-                    MeetingDetector.Prompt.Start => "start", MeetingDetector.Prompt.AutoStart => "auto", MeetingDetector.Prompt.Stop => "stop", _ => "stoptimer",
+                    MeetingDetector.Prompt.Start => "start", MeetingDetector.Prompt.AutoStart => "auto", MeetingDetector.Prompt.Stop => "stop", MeetingDetector.Prompt.StartFailed => "failed", _ => "stoptimer",
                 },
                 ["app"] = asking.Prompt?.App.Id, ["text"] = asking.Text, ["window"] = App.Current.PromptWindow is not null,
                 ["actions"] = new JsonArray([.. asking.Actions.Select(a => (JsonNode)a.Id)]),
             } : null,
+            ["meetingWatching"] = host.Detector.Watching,
             ["meetingMuted"] = new JsonArray([.. host.Detector.Muted.Select(x => (JsonNode)x)]),
             ["reviewInline"] = main?.ReviewDraft.Expanded?.ToString(),
             // 會議的參考文件（M§39.7）：選取中的會議

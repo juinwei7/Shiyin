@@ -621,6 +621,7 @@ enum DebugControl {
             switch current {
             case .start(let app): text = "start:\(app.bundleID)"
             case .autoStart(let app): text = "auto:\(app.bundleID)"
+            case .startFailed(let app): text = "failed:\(app.bundleID)"
             case .stop(let app): text = "stop:\(app.bundleID)"
             case nil:
                 // 會議的提醒以外，開著的是定時停止的倒數（R110.3）
@@ -631,7 +632,7 @@ enum DebugControl {
                 : MeetingPromptPanel.shared.actions.keys.sorted()
             write(["prompt": text, "actions": actions, "muted": MeetingDetector.muted,
                    "countdown": (model.meetingStartDeadline ?? model.meetingEndDeadline).map { max(0, $0.timeIntervalSinceNow) } ?? -1,
-                   "recording": model.recorder.isRecording], to: args[1])
+                   "recording": model.recorder.isRecording, "watching": model.meetingDetector.watching], to: args[1])
         case "meetingaction": RecordingIsland.isEnabled ? RecordingIsland.shared.perform(args[1]) : MeetingPromptPanel.shared.perform(args[1])
         // 即時翻譯、字幕視窗（design §106.8）
         case "subtitle":   // subtitle on|off|toggle|hotkey|wheel <點>|drag <x> <y> <dx> <dy>
@@ -1080,7 +1081,7 @@ enum DebugControl {
                     }
                 }
             case "doubleq":
-                // 雙擊排進事件佇列（clickCount 1、2）：經過 app 的事件監看（逐字稿雙擊進編輯，design §79）
+                // 雙擊排進事件佇列（clickCount 1、2）：經過 app 的事件監看（逐字稿雙擊進編輯，design §79）。SwiftUI 的 onTapGesture(count: 2) 也靠它，cgdouble 直接交給視窗收不到
                 for clicks in [1, 2] {
                     for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
                         if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -1096,14 +1097,6 @@ enum DebugControl {
                 for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
                     if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: pressure) {
-                        NSApp.postEvent(event, atStart: false)
-                    }
-                }
-            case "doubleq":
-                // 雙擊排進事件佇列（clickCount 1、2）：SwiftUI 的 onTapGesture(count: 2) 要經過手勢辨識，cgdouble 直接交給視窗收不到
-                for (type, clicks, pressure) in [(NSEvent.EventType.leftMouseDown, 1, Float(1)), (.leftMouseUp, 1, 0), (.leftMouseDown, 2, 1), (.leftMouseUp, 2, 0)] {
-                    if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: pressure) {
                         NSApp.postEvent(event, atStart: false)
                     }
                 }

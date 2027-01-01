@@ -2,7 +2,7 @@ using Shiyin.Localization;
 
 namespace Shiyin.Services;
 
-/// <summary>哪些 app 正在用麥克風（Windows 讀隱私設定的使用紀錄 ConsentStore，design-windows §12.4、D55）</summary>
+/// <summary>哪些 app 正在用麥克風（Windows 看收音的工作階段和隱私設定的使用紀錄，design-windows §12.4、D309）</summary>
 public interface IMicrophoneUsage
 {
     /// <summary>正在用麥克風的 app：封裝的 app 是套件家族名稱，桌面 app 是執行檔名稱（小寫）。拾音自己不算</summary>
@@ -22,6 +22,8 @@ public sealed class MeetingDetector
         public sealed record Start(MeetingApp App) : Prompt(App);
         /// <summary>設定是自動開始（R184）：倒數完開始錄</summary>
         public sealed record AutoStart(MeetingApp App) : Prompt(App);
+        /// <summary>倒數完、按了「開始錄音」卻開始不了（沒有麥克風權限、音源開不起來，R184.2）</summary>
+        public sealed record StartFailed(MeetingApp App) : Prompt(App);
         public sealed record Stop(MeetingApp App) : Prompt(App);
     }
 
@@ -49,8 +51,10 @@ public sealed class MeetingDetector
     readonly AppSettings settings;
     readonly Func<DateTime> clock;
     readonly object gate = new();
-    readonly MeetingCalls calls = new();
+    MeetingCalls calls = new();
     Timer? timer;
+    /// <summary>看過第一次了（拾音剛打開、剛從「不用管」改回來時是 false）</summary>
+    public bool Watching { get; private set; }
 
     /// <summary>要提醒時（AppController 決定用通知還是小視窗）。在背景執行緒觸發</summary>
     public event Action<Prompt>? Prompted;
@@ -80,13 +84,13 @@ public sealed class MeetingDetector
     /// <summary>因為這個 app 開會才開始錄的（按了提醒、自動開始，M§153.2）</summary>
     public void StartedRecording(string id, bool automatically) { lock (gate) calls.StartedRecording(id, automatically); }
     public void Forget(string id) { lock (gate) calls.Forget(id); }
-    public List<string> Muted => settings.StringList(MutedKey);
+    public void AskLater(string id) { lock (gate) calls.AskLater(id); }
+    /// <summary>以前存的可能是同一個 app 的另一個名字（ms-teams.exe）</summary>
+    public List<string> Muted => [.. settings.StringList(MutedKey).Select(x => Known(x) ?? x).Distinct()];
 
     public void Mute(string id)
     {
-        var list = Muted;
-        if (!list.Contains(id)) list.Add(id);
-        settings.Set(MutedKey, list);
+        settings.Set(MutedKey, Muted.Append(id).Distinct());
     }
 
     public void Unmute(string id) => settings.Set(MutedKey, Muted.Where(x => x != id));
@@ -94,11 +98,15 @@ public sealed class MeetingDetector
     public static string DisplayName(string id) =>
         MeetingApps.TryGetValue(id, out var name) ? name : Browsers.TryGetValue(id, out var browser) ? L.F("%@（可能是 Google Meet）", browser) : id;
 
-    /// <summary>已知名單裡的 ID：完全相同；封裝的 app 的套件家族名稱比對前綴（Arc 的套件家族名稱後面有發行者代碼）</summary>
+    /// <summary>
+    /// 已知名單裡的 ID：完全相同；封裝的 app 的套件家族名稱比對前綴（Arc 的套件家族名稱後面有發行者代碼）。
+    /// 同一個 app 有好幾個名字的（Teams 的套件和執行檔、新舊版的 Webex）一律用第一個，才不會當成兩個 app、問兩次
+    /// </summary>
     public static string? Known(string id)
     {
         var lower = id.ToLowerInvariant();
-        return MeetingApps.Keys.Concat(Browsers.Keys).FirstOrDefault(k => lower == k || lower.StartsWith(k + "_"));
+        var all = MeetingApps.Concat(Browsers);
+        return all.FirstOrDefault(a => lower == a.Key || lower.StartsWith(a.Key + "_", StringComparison.Ordinal)) is { Key: not null, Value: var name } ? all.First(a => a.Value == name).Key : null;
     }
 
     public void Start() => timer ??= new Timer(_ => Tick(), null, 2000, 2000);
@@ -113,7 +121,20 @@ public sealed class MeetingDetector
     {
         List<MeetingCalls.Event> events;
         var mode = Setting;
-        lock (gate) events = calls.Update(clock(), mode == Mode.Off ? new HashSet<string>() : Current(), IsRecording(), Muted.ToHashSet());
+        var muted = Muted.ToHashSet();
+        lock (gate)
+        {
+            // 「不用管」：是不看了，不是大家都停了。當成都停了的話，正在錄的會議會被停掉，自動開始的還會放到垃圾桶
+            if (mode == Mode.Off)
+            {
+                (calls, Watching) = (new(), false);
+                return;
+            }
+            var active = Current();
+            if (!Watching) calls.AlreadyRunning(active);
+            Watching = true;
+            events = calls.Update(clock(), active, IsRecording(), muted);
+        }
         foreach (var e in events)
         {
             var app = new MeetingApp(e.App, DisplayName(e.App));
@@ -123,6 +144,8 @@ public sealed class MeetingDetector
                     Log.Info($"meeting app started using the microphone: {e.App}");
                     Prompted?.Invoke(StartsItself(e.App, recorded, mode) ? new Prompt.AutoStart(app) : new Prompt.Start(app));
                     break;
+                // 別的會議 app 還在開（一場剛結束就換到另一個 app 開）：錄到的是那一場，繼續錄。瀏覽器、不要再提醒的本來就不會自己錄，不算
+                case MeetingCalls.Event.Brief { Others: var others } when others.Any(o => MeetingApps.ContainsKey(o) && !muted.Contains(o)): break;
                 case MeetingCalls.Event.Brief:
                     Log.Info($"meeting app used the microphone for less than a minute: {e.App}");
                     Brief?.Invoke(app);

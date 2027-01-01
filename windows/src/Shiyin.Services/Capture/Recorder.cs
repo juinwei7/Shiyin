@@ -231,6 +231,7 @@ public sealed class Recorder
             simulationEnded = false;
             Begin(meetingId, () =>
             {
+                if (!File.Exists(file)) return [];   // 沒有音源：驗開始不了的時候（M§153.3）
                 var fileSource = new FileSource(file, speed, decoder, stereo);
                 fileSource.OnEnded = () => { lock (gate) simulationEnded = true; };
                 simulation = fileSource;

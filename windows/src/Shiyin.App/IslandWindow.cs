@@ -315,17 +315,17 @@ public sealed partial class IslandWindow : Window
             IslandButton(recorder.IsPaused ? L.T("繼續") : L.T("暫停"), recorder.IsPaused ? "\uE768" : "\uE769", Role.Normal,
                 () => { if (recorder.IsPaused) recorder.Resume(); else recorder.Pause(); }),
             bookmark,
-            IslandButton(L.T("打開拾音"), "\uE8A7", Role.Normal, () => OpenShiyin(recorder.MeetingId)));
+            IslandButton(L.T("打開拾音"), "\uE8A7", Role.Normal, () => OpenShiyin(host, recorder.MeetingId)));
         var stop = IslandButton(L.T("停止並轉錄"), "\uE71A", Role.Destructive, recorder.Stop);
         column.Children.Add(Ui.Bar(left, null, stop));
         return column;
     }
 
     /// <summary>
-    /// 「打開拾音」（R81.5）：打開錄音中的會議、主視窗拉到最前面。島按了不搶焦點，Activate 只會讓工作列閃：
+    /// 「打開拾音」（R81.5；開始不了的提醒也是，R184.2）：打開那場會議、主視窗拉到最前面。島、小視窗按了不搶焦點，Activate 只會讓工作列閃：
     /// 剛收到點擊的是拾音，可以自己 SetForegroundWindow
     /// </summary>
-    void OpenShiyin(long? meetingId)
+    public static void OpenShiyin(AppHost host, long? meetingId)
     {
         host.ShowMain?.Invoke(meetingId);
         if (App.Current.MainHandle is { } main && main != IntPtr.Zero) SetForegroundWindow(main);

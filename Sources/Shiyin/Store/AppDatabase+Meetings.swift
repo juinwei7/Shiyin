@@ -258,7 +258,7 @@ extension AppDatabase {
     func isUntouchedRecording(_ id: Int64) throws -> Bool {
         try pool.read { db in
             try Bool.fetchOne(db, sql: """
-                SELECT TRIM(user_notes) = '' AND title = '' AND participants = ''
+                SELECT TRIM(user_notes) = '' AND title = '' AND participants = '' AND folder_decided = 0
                    AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
                    AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
                    AND NOT EXISTS (SELECT 1 FROM questions WHERE meeting_id = meetings.id)

@@ -1171,10 +1171,15 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 `RegisterHotKey`：Ctrl+Alt+Shift+R 開始或停止錄音、Ctrl+Alt+Shift+B 標記重點（只在錄音中註冊）；`MOD_NOREPEAT`。不用 Win 鍵（Win+Alt+R 是 Xbox Game Bar 的錄影，Win 的組合多半被系統佔用）。被別的 app 佔走時回 `ERROR_HOTKEY_ALREADY_REGISTERED`，設定頁列出是哪幾組（等於 Mac 的獨佔註冊）：`GlobalHotKeys.Conflicts` 試著註冊，沒在錄音也知道；試成功的，現在該註冊著的留著、其他馬上放掉（同 Mac，M§150.3）。哪幾組註冊著看 `state` 的 `hotKeys`。
 
-### 12.4 偵測會議（R19.4，D55）
+### 12.4 偵測會議（R19.4、R184.11，D309）
 
-- 讀 `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone`：封裝的 app 用套件家族名稱當子鍵（新版 Teams 是 `MSTeams_8wekyb3d8bbwe`），桌面 app 在 `NonPackaged\` 下、路徑的 `\` 換成 `#`（例如 `C:#…#Zoom.exe`）；`LastUsedTimeStop = 0` 表示正在用。這是 Windows「麥克風使用中」指示的資料來源，涵蓋封裝的新版 Teams。
-- 照 Mac 每 2 秒讀一次（`Shiyin.Platform.Windows/MicrophoneUsage.cs`，計時器在 `Services/MeetingDetector.cs`）；拾音自己不算。
+- 照 Mac 每 2 秒看一次（`Shiyin.Platform.Windows/MicrophoneUsage.cs`，計時器在 `Services/MeetingDetector.cs`），兩個來源合起來，拾音自己不算。一個讀不到，另一個照用，log 只記一次。
+  - **正在收音的工作階段**（`Capturing`）：每個啟用中的收音裝置，`IAudioSessionManager2` 列出的工作階段裡狀態是 Active 的。
+  - **麥克風使用紀錄**（`Recorded`）：`HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone`。封裝的 app 用套件家族名稱當子鍵（新版 Teams 是 `MSTeams_8wekyb3d8bbwe`），桌面 app 在 `NonPackaged\` 下、路徑的 `\` 換成 `#`（例如 `C:#…#Zoom.exe`）；`LastUsedTimeStop = 0` 表示正在用。程式當掉、強制關機時這個 0 會留著，所以還要那個程式現在有在跑、而且在 `LastUsedTimeStart` 之前就打開了才算。
+- 收音的程序是哪個 app（`RunningApps.AppOf`，純邏輯，Mac 上測得到）：先看它的套件家族名稱、再看執行檔名稱，不在名單裡就往上找打開它的程式（`msedgewebview2.exe` 是新版 Teams、Webex 裡的網頁在收音，外掛程序也是）。
+- 同一個 app 有好幾個名字的（Teams 的套件和執行檔、新舊版的 Webex）一律用名單的第一個（`MeetingDetector.Known`）：兩個來源給的名字不一樣，不能當成兩個 app 問兩次。「不要再提醒」以前存的是另一個名字也認得。
+- DEBUG：`micusage [次數]` 把兩個來源分開列；給次數就連續看，回報每次幾毫秒、控制代碼和記憶體多了多少。
+- 驗證（2027-01-01，虛擬機加一張 QEMU 的假音效卡，用一支改名成會議 app 的小程式真的收音）：`zoom.exe` 兩個來源都看得到；`ms-teams.exe` 打開的 `msedgewebview2.exe` 收音只有工作階段看得到、算成 Teams；不認識的程式不算；強制結束、沒在跑、後來才打開的程式，紀錄寫著使用中也不算；真的收音走完倒數 → 自動開始 → 不到 1 分鐘放垃圾桶。看一次 1.8 毫秒，連看 1,600 次控制代碼、記憶體沒有一直長。
 - app 清單（`MeetingDetector.MeetingApps`、`Browsers`，小寫比對；封裝的 app 比對套件家族名稱的前綴）：zoom.exe、新版 Teams（`msteams_8wekyb3d8bbwe`、ms-teams.exe）、舊版 teams.exe、Webex（ciscocollabhost.exe、webex.exe、atmgr.exe）、slack.exe、line.exe、discord.exe；瀏覽器 chrome.exe、msedge.exe、firefox.exe、brave.exe、Arc（`thebrowsercompany.arc`）、opera.exe、vivaldi.exe，顯示成「Chrome（可能是 Google Meet）」。真的電腦上還沒確認（tasks 的「偵測會議」）。
 - 時間規則同 M§21.7：用麥克風 5 秒提醒開始、停 10 秒提醒停止；不要再提醒的清單存在設定。
 
@@ -1374,7 +1379,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 | D52 | Windows 的版號對齊 Mac 的功能版本，第一版 4.0.0（跟 Mac 一起發布） | 從 1.0.0 開始：使用者看不出 Windows 版有哪些 Mac 的功能 |
 | D53 | 驗證用排程工作在桌面跑 PowerShell 的 UI Automation，加上 named pipe 的控制通道（§15.4；原本規劃的桌面代理 app 用不到） | 在使用者的電腦上送鍵盤事件：會送進使用者正在用的 app，不行。WinAppDriver：微軟已經不維護。從 SSH 直接開 app：不會出現在桌面，截不到圖 |
 | D54 | 複製富文字只放純文字和 HTML | 再放 RTF：要自己從 HTML 產生 RTF；Windows 上常用的貼上目標都吃 HTML |
-| D55 | 偵測會議讀隱私設定的麥克風使用紀錄（ConsentStore） | audio session 清單（IAudioSessionManager2）：要一個一個裝置列，瀏覽器和 WebView2 用另一個程序收音，容易漏。取捨：ConsentStore 沒有官方文件，Windows 改版時可能變；它是系統「麥克風使用中」指示的資料來源，改了也比較容易發現 |
+| D55 | 偵測會議讀隱私設定的麥克風使用紀錄（ConsentStore）（2027-01-01 起加上收音的工作階段，D309） | audio session 清單（IAudioSessionManager2）：要一個一個裝置列，瀏覽器和 WebView2 用另一個程序收音，容易漏。取捨：ConsentStore 沒有官方文件，Windows 改版時可能變；它是系統「麥克風使用中」指示的資料來源，改了也比較容易發現 |
 | D56 | whisper 外面包一層小的 C shim | 在 C# 宣告整個 `whisper_full_params`：傳值、1 byte 的 bool、巢狀 struct 和 callback，對錯了不會報錯、只會結果怪；每次升級 whisper.cpp 都要重新對一次 struct |
 | D57 | 介面語言在設定裡可以另外選 | 只跟著 Windows：Windows 沒有替不打包的桌面 app 個別設定語言的地方（Mac 有），英文 Windows 上想用中文介面的人就沒辦法 |
 | D58 | sherpa-onnx 只切段落（固定 30 群），每 3 秒的小段用 3D-Speaker 算聲紋，減掉整場平均後自己做凝聚式分群（§9） | sherpa-onnx 原本的門檻分群：中文會議（AISHELL-4）把 6 人併成 1～3 人，門檻怎麼調都不行（整場的聲紋太像）。WeSpeaker（英文 VoxCeleb）的聲紋：減掉平均後 AMI 還好，AISHELL-4 同一人、不同人的相似度重疊太多（第 10 百分位 0.03 對第 90 百分位 0.33；3D-Speaker 是 0.17 對 0.09）。VBx：要 PLDA 模型、參數多，這個做法在 AMI、AISHELL-4 已經跟 Mac 一樣好。取捨：聲紋模型比 WeSpeaker 大（40 MB 對 26 MB）；聲紋比對、分不準的門檻跟 Mac 不同（0.6、0.37） |
@@ -1394,6 +1399,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 | D173 | Windows 截圖用 `Windows.Graphics.Capture`，不能用時才用 GDI 的 `BitBlt`（§11.42） | 只用 `BitBlt`：硬體加速的視窗（Teams 的視訊、瀏覽器播的影片、有版權保護的內容）常常截成一片黑。`Windows.Graphics.Capture` 的挑選視窗（`GraphicsCapturePicker`）：每次都要選，做不到一鍵截 |
 | D300 | Windows 版先建成草稿，同一份檔案檢查過不會被 Microsoft Defender 擋才公開（§14.3；2026-12-30） | 照舊推 tag 就公開：被擋的時候新用戶裝不起來，要等人回報才知道。發布前先手動建一次來檢查：每次建出來的檔案不一樣，檢查過的不是使用者下載的那一份。換打包方式直到不被判：是在躲偵測，下一版還是會碰到，微軟更正、正式的簽章才治本。取捨：每次發 Windows 版多一步，要開虛擬機（約五分鐘） |
 | D301 | 官網的 Windows 安裝檔固定在一個檢查過的版本，換大版號才換，其他版本靠 app 自己更新（website.md §7；2026-12-30） | 每版都換：12 月發了二十多版，沒簽章的檔案每一版的信譽都從零開始，SmartScreen 一直擋、Defender 每版都可能誤判。只給一個小的線上安裝程式：沒簽章又會去下載執行別的程式，更像木馬，還要另外寫。買憑證：個人的一年要兩百歐元左右，剛開始一樣要累積信譽，之後再看。Microsoft Store：更新要等審核，使用者不想綁在上面。取捨：新用戶第一次打開的是舊一點的版本；固定的那一版有嚴重的問題時要換掉、重新累積 |
+| D309 | 偵測會議看兩個來源：收音裝置上的工作階段、麥克風使用紀錄，哪一個說有就算（R184.11、§12.4；2027-01-01，改 D55） | 只看使用紀錄（D55）：沒有官方文件，有人回報 2026 年 10 月的更新之後 Windows 11 不再寫它，那些電腦完全偵測不到會議（手邊的 24H2 還會寫）；程式當掉時「使用中」會一直留著，自動開始錄音會錄到沒有會議的時間。只看工作階段：獨佔模式的、經過虛擬音效裝置的不一定列得出來，兩個都看比較不會漏。瀏覽器、WebView2 用另一個程序收音（D55 的顧慮）：往上找打開它的程式就對得到。取捨：每 2 秒多列一次收音裝置 |
 
 ### 11.68 詞彙頁：清單為主（R138，M§110）
 
@@ -1995,15 +2001,15 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 
 規則、時間、文字同 M§153，以下是 Windows 的做法和不一樣的地方。
 
-- **誰在開會**：`Shiyin.Services/MeetingCalls.cs`（同 Mac 的同名檔，標準答案 `util/meeting-calls.json`）。`MeetingDetector` 每 2 秒把在用麥克風的程式交給它，事件變成 `Prompt`（`Start`、`AutoStart`、`Stop`）或 `Brief`；同一次的 `Brief` 排在前面。
+- **誰在開會**：`Shiyin.Services/MeetingCalls.cs`（同 Mac 的同名檔，標準答案 `util/meeting-calls.json`）。`MeetingDetector` 每 2 秒把在用麥克風的程式交給它，事件變成 `Prompt`（`Start`、`AutoStart`、`Stop`）或 `Brief`；同一次的 `Brief` 排在前面。在用麥克風的程式怎麼看出來見 §12.4。
 - **設定**：選單「偵測到線上會議時」（`MeetingDetector.Mode`，兩個鍵同 Mac）。選了就重畫這一頁，三種各有說明。Windows 沒有權限要先問。
-- **倒數**：`MeetingStartCountdown`（`AppHost.MeetingStart`），每 0.5 秒看一次。會議結束的倒數（`MeetingEndCountdown`）又有會議 app 用麥克風時馬上收起。
-- **顯示**：`PromptContent`（`MeetingPrompts.cs`）是一個提醒的字、按鈕、期限，島和右下角的小視窗畫同一份，換秒數時只換字。自動開始的倒數不用系統通知：島關著一律用小視窗（`MeetingPromptWindow`：寬 460 放得下英文的三個按鈕，高度照內容、字變大時跟著長）。瀏覽器的、一般的提醒照舊用系統通知。
-- **開始**：`AppController.StartRecording(folder, app, automatic)`。自動開始的發 `StartedAutomatically`：主視窗在前景時不換畫面；不在前景時換到錄音中的會議，視窗縮小或收在系統匣照舊，不叫出來。
-- **不到 1 分鐘**：`AppController.DiscardBrief`。停止之後 `RecordingFinished` 看是不是這一場：是的話放垃圾桶、動態寫 `brief`、發 `Discarded`（畫面還停在那一場就回到原本看的），不排轉錄、不算統計。
-- **DEBUG**：`--set debugRecordFile=<音檔>`（用檔案當錄音，虛擬機沒有音效裝置）、`--set meetingStartCountdownSeconds=20`；`meetingapp zoom.exe on|off`、`meetingaction <id>`（小視窗開著時按小視窗的）；state 的 `meetingStartCountdown`、`meetingPrompt`、`meetingMuted`。
-- **測試**：`MeetingCallsTests`（標準答案、哪些 app 可以自己開始、三種設定、倒數）、`AppTests.AutomaticRecordings`、`AppTests.UntouchedRecording`、`ServicesTests.MeetingEndCountdownStopsOnlyTheSameRecording`。
-- **驗證**（2027-01-01，虛擬機，`debugRecordFile` 當錄音、`meetingapp` 當會議 app）：倒數 → 自動開始（設定只錄麥克風的也兩邊都錄）→ 不到 1 分鐘進垃圾桶、回到原本的會議、沒有轉錄、沒有再說會議結束；「馬上開始」、標過重點的不丟；「不要再提醒」；倒數中不用麥克風就收起、又連回來取消結束的倒數；自己停掉的用問的、不再自己開始；拾音在前景時不換畫面；縮小、收在系統匣時不跳出來；島、小視窗（中英文）；設定的三個選項存的鍵。
+- **倒數**：`MeetingStartCountdown`（`AppHost.MeetingStart`），每 0.5 秒看一次。會議結束的倒數（`MeetingEndCountdown`）又有會議 app 用麥克風、在設定關掉自動停止時馬上收起（`Allowed`）；「繼續錄」是 `Continue()`，記下是哪一場。
+- **顯示**：`PromptContent`（`MeetingPrompts.cs`）是一個提醒的字、按鈕、期限，島和右下角的小視窗畫同一份，換秒數時只換字。自動開始的倒數不用系統通知：島關著一律用小視窗（`MeetingPromptWindow`：寬 460 放得下英文的三個按鈕，高度照內容、字變大時跟著長）。瀏覽器的、一般的提醒照舊用系統通知。小視窗有標題列，按 ✕、Alt+F4 關掉當成「這次不用」（`AppWindow.Closing`，程式自己收起時不會觸發）：不能關掉了還照樣開始錄；會議結束的倒數關掉照舊跑完。
+- **開始**：`AppController.StartRecording(folder, app, automatic)`。自動開始的發 `StartedAutomatically`：主視窗在前景時不換畫面；不在前景時換到錄音中的會議，視窗縮小或收在系統匣照舊，不叫出來。開始不了發 `StartFailed`（`Prompt.StartFailed`），一樣寫在島或小視窗；原因在主視窗的對話框，收在系統匣時按「打開拾音」才打開。
+- **不到 1 分鐘**：`AppController.DiscardBrief`。還沒進資料庫的動作由主視窗回答（`InUse`：筆記打到一半、提問還在回答）。停止之後 `RecordingFinished` 看是不是這一場：是的話放垃圾桶、動態寫 `brief`、發 `Discarded`（畫面還停在那一場就回到原本看的），不排轉錄、不算統計。
+- **DEBUG**：`--set debugRecordFile=<音檔>`（用檔案當錄音，虛擬機沒有音效裝置；給不存在的檔案就是開始不了）、`--set meetingStartCountdownSeconds=20`；`meetingapp zoom.exe on|off`、`meetingaction <id>`（小視窗開著時按小視窗的）；state 的 `meetingStartCountdown`、`meetingPrompt`、`meetingMuted`、`meetingWatching`。
+- **測試**：`MeetingCallsTests`（標準答案、哪些 app 可以自己開始、三種設定、倒數、改成不用管、同一個 app 好幾個名字、哪個程式在收音、過期的使用紀錄）、`AppTests.AutomaticRecordings`、`AppTests.MeetingRecordingThatCannotStart`、`AppTests.UntouchedRecording`、`ServicesTests.MeetingEndCountdownStopsOnlyTheSameRecording`。
+- **驗證**（2027-01-01，虛擬機，`debugRecordFile` 當錄音、`meetingapp` 當會議 app）：倒數 → 自動開始（設定只錄麥克風的也兩邊都錄）→ 不到 1 分鐘進垃圾桶、回到原本的會議、沒有轉錄、沒有再說會議結束；「馬上開始」、標過重點的不丟；「不要再提醒」；倒數中不用麥克風就收起、又連回來取消結束的倒數；自己停掉的用問的、不再自己開始；拾音在前景時不換畫面；縮小、收在系統匣時不跳出來；島、小視窗（中英文）；設定的三個選項存的鍵。審查的修正另外走過：一個 app 很快就停、Teams 還在開就不丟；按「繼續錄」之後只提醒；倒數中 Teams 不蓋掉 Zoom、取消後換它；開始不了時島上說一聲、真的用滑鼠按「打開拾音」主視窗到最前面看得到原因（縮小、收在系統匣都一樣）；小視窗按 ✕ 不會照樣開始錄、會議結束的倒數照樣跑完。
 
 ### 11.105 整理工具：Grok（grok CLI）（R185，M§154、D307、D308）
 

@@ -740,6 +740,9 @@ final class CloudRecords {
         Task { await sync() }
     }
 
+    /// 這場有編輯器開著、有打到一半還沒存的字（自動開始的錄音要不要丟也看它，design §153.4）
+    static func isEditing(_ id: Int64) -> Bool { all.contains { $0.editors.values.contains(id) } }
+
     /// 編輯會議的畫面開著、正在套用編輯，或會議紀錄、逐字稿的編輯器開著
     private func isEditing(_ id: Int64, model: AppModel) -> Bool {
         editors.values.contains(id) || model.editingMeeting == id || model.applyingEdit == id

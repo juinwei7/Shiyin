@@ -119,6 +119,38 @@ static partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
+    // MARK: 有哪些程式在跑（偵測會議，design-windows §12.4）
+
+    public const uint TH32CS_SNAPPROCESS = 0x2;
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct PROCESSENTRY32
+    {
+        public uint Size, Usage, ProcessId;
+        public UIntPtr DefaultHeapId;
+        public uint ModuleId, Threads, ParentProcessId;
+        public int BasePriority;
+        public uint Flags;
+        fixed ushort exe[260];
+
+        public readonly string Exe { get { fixed (ushort* name = exe) return new string((char*)name); } }
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "Process32FirstW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool Process32First(IntPtr snapshot, ref PROCESSENTRY32 entry);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "Process32NextW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool Process32Next(IntPtr snapshot, ref PROCESSENTRY32 entry);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
+
     // MARK: 全域快捷鍵（RegisterHotKey 綁在呼叫的執行緒，WM_HOTKEY 送到那個執行緒的訊息佇列）
 
     public const int WM_HOTKEY = 0x0312;

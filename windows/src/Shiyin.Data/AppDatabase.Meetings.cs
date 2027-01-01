@@ -265,7 +265,7 @@ public sealed partial class AppDatabase
 
     /// <summary>這場錄音使用者沒有動過（R184.4、M§153.4）：沒有筆記、重點、文件和截圖、提問，標題、與會者沒填。同 Mac 的 isUntouchedRecording</summary>
     public bool IsUntouchedRecording(long id) => Read(db => db.Scalar("""
-        SELECT TRIM(user_notes) = '' AND title = '' AND participants = ''
+        SELECT TRIM(user_notes) = '' AND title = '' AND participants = '' AND folder_decided = 0
            AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
            AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
            AND NOT EXISTS (SELECT 1 FROM questions WHERE meeting_id = meetings.id)

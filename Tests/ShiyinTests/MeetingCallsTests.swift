@@ -77,6 +77,10 @@ final class MeetingCallsTests: ShiyinTestCase {
         try db.updateInfo(titled, title: "客戶來電", date: nil, participants: nil)
         XCTAssertFalse(try db.isUntouchedRecording(titled))
 
+        let filed = try recording()
+        try db.setFolderDecided(filed)
+        XCTAssertFalse(try db.isUntouchedRecording(filed), "自己移進、移出資料夾的")
+
         XCTAssertFalse(try db.isUntouchedRecording(99_999), "找不到的不能當成沒動過")
     }
 }

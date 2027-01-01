@@ -1945,6 +1945,26 @@ public sealed class ServicesTests : IDisposable
         countdown.Tick(t0.AddSeconds(61));
         Assert.Single(stopped);
         Assert.Equal(4, ended);
+        // 倒數到一半在設定關掉自動停止、改成「不用管」：收起，不停；關著時不倒數
+        var allowed = true;
+        countdown.Allowed = () => allowed;
+        countdown.Start(t0);
+        allowed = false;
+        countdown.Tick(t0.AddSeconds(2));
+        Assert.Equal((false, 5), (countdown.Active, ended));
+        countdown.Start(t0);
+        Assert.False(countdown.Active);
+        allowed = true;
+        // 按過「繼續錄」：這場之後只提醒、不再倒數（R184.8）；下一場照常
+        countdown.Start(t0);
+        countdown.Continue();
+        Assert.False(countdown.Active);
+        countdown.Start(t0);
+        Assert.False(countdown.Active);
+        recording = 10;
+        countdown.Start(t0);
+        countdown.Tick(t0.AddSeconds(60));
+        Assert.Equal([7L, 10L], stopped);
         // 沒在錄音時不開始
         recording = null;
         countdown.Start(t0);

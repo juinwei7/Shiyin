@@ -4,10 +4,10 @@ import Foundation
 /// Windows 同一套（Shiyin.Services/MeetingCalls.cs），標準答案 util/meeting-calls.json
 struct MeetingCalls {
     enum Event: Equatable {
-        /// 開始開會、沒在錄。recorded：這次通話已經錄過一段，停掉的不能又自動開始，只用問的（R184.7）
+        /// 開始開會、沒在錄。recorded：這次通話已經錄過一段（停掉的不能又自動開始），或拾音打開時就已經在開：只用問的（R184.7）
         case start(String, recorded: Bool)
-        /// 自動開始這場錄音的 app 不到 1 分鐘就不用麥克風了（R184.4）
-        case brief(String)
+        /// 自動開始這場錄音的 app 不到 1 分鐘就不用麥克風了（R184.4）。others：還在開會的別的 app
+        case brief(String, others: [String])
         /// 錄音期間用過麥克風的都停了
         case stop(String)
     }
@@ -42,6 +42,12 @@ struct MeetingCalls {
         automatic = automatically ? app : nil
     }
 
+    /// 拾音剛打開、剛從「不用管」改回來時就已經在用的：不知道是不是自己停掉的，只用問的
+    mutating func alreadyRunning(_ apps: Set<String>) { recorded.formUnion(apps) }
+
+    /// 現在不能問（別的 app 正在倒數）：下一次看的時候再問
+    mutating func askLater(_ app: String) { asked.remove(app) }
+
     /// 倒數到一半不用麥克風了：再用滿 5 秒要再問一次（很多會議 app 加入前的預覽畫面會先用一下）
     mutating func forget(_ app: String) {
         activeSince[app] = nil
@@ -72,7 +78,12 @@ struct MeetingCalls {
                 guard now.timeIntervalSince(since) >= Self.endsAfter else { continue }
                 if app == automatic {
                     automatic = nil
-                    if let start = activeSince[app], since.timeIntervalSince(start) < Self.briefUnder { events.append(.brief(app)) }
+                    if let start = activeSince[app], since.timeIntervalSince(start) < Self.briefUnder {
+                        let others = activeSince.keys.filter { other in
+                            other != app && inactiveSince[other].map { now.timeIntervalSince($0) < Self.endsAfter } ?? true
+                        }
+                        events.append(.brief(app, others: others.sorted()))
+                    }
                 }
                 forget(app)
             }

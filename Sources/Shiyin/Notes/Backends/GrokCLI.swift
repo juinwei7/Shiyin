@@ -183,7 +183,8 @@ struct GrokCLI: LLMBackend {
         let unsure = turn?.code == nil && turn?.status == 401
         let reason: LLMError? = switch (turn?.code, turn?.status, turn?.kind) {
         case (-32003, _, _), (_, 402?, _), (_, 429?, _): .cliLimited(.grok, resetsAt: nil, message: message)
-        case (_, _, "auth_transient"?), _ where unsure: nil
+        case (_, _, "auth_transient"?),
+             _ where unsure: nil
         case (-32000, _, _), (_, 401?, _), (_, _, "auth"?): .notLoggedIn("grok")
         case (_, 404?, _): .modelUnavailable(.grok, model: model, chosen: !model.isEmpty, message: message)
         default: nil

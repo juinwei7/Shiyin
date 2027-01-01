@@ -89,6 +89,8 @@ public sealed partial class AppController
     public event Action<long>? StartedAutomatically;
     /// <summary>自動開始的那場不到 1 分鐘就結束，放到垃圾桶了（R184.4）：還停在那一場的話回到原本看的。排在 Changed 前面</summary>
     public event Action<long>? Discarded;
+    /// <summary>從會議的提醒、自動開始的錄音開始不了（R184.2）：在倒數的地方說一聲</summary>
+    public event Action<MeetingDetector.MeetingApp>? StartFailed;
     /// <summary>一次還原了好幾場（R88、M§62）：回到會議列表、選取那幾場</summary>
     public event Action<IReadOnlyList<long>>? RevealMany;
     /// <summary>要換掉、刪掉這場會議的錄音檔（編輯會議、分成兩場、還原、永久刪除）：畫面先停止播放、放掉檔案。在呼叫的執行緒上同步觸發</summary>

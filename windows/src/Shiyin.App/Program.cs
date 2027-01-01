@@ -531,17 +531,19 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         if (host is null) return;
         switch (p)
         {
+            // 正在倒數要開始錄了：別的 app 不能蓋掉它（先倒數的那場會整場沒錄到）。倒數取消的話，下一次看的時候再問
+            case MeetingDetector.Prompt.Start or MeetingDetector.Prompt.AutoStart when host.MeetingStart.Active: host.Detector.AskLater(p.App.Id); return;
             // 設定是自動開始（R184.2）：先開始倒數，島、小視窗才寫得出秒數
             case MeetingDetector.Prompt.AutoStart: host.MeetingStart.Start(p.App); break;
-            // 正在倒數要開始錄了：別的 app 的「要開始錄音嗎？」不能蓋掉它
-            case MeetingDetector.Prompt.Start when host.MeetingStart.Active: return;
+            // 開始不了：正在用拾音的話，主視窗上已經有寫原因的對話框
+            case MeetingDetector.Prompt.StartFailed when main?.IsForeground == true: return;
             // 不到 1 分鐘的那場剛停掉、放到垃圾桶了（M§153.4）：沒有在錄，不用再說會議結束
             case MeetingDetector.Prompt.Stop when !host.Recorder.IsRecording: return;
-            // 會議好像結束了：倒數完自動停止錄音（R95、M§69）
-            case MeetingDetector.Prompt.Stop when host.Settings.AutoStopOnMeetingEnd: host.MeetingEnd.Start(); break;
+            // 會議好像結束了：倒數完自動停止錄音（R95、M§69）；設定關著、這場按過「繼續錄」的不倒數，只提醒
+            case MeetingDetector.Prompt.Stop: host.MeetingEnd.Start(); break;
         }
-        // 自動開始的倒數不用通知：5 秒內要按得到按鈕，而且分享畫面、全螢幕時 Windows 會先收起通知
-        Show(PromptContent.For(host, p), notify: () => p is not MeetingDetector.Prompt.AutoStart && host.Notifier.MeetingPrompt(p));
+        // 自動開始的倒數不用通知：5 秒內要按得到按鈕，而且分享畫面、全螢幕時 Windows 會先收起通知。開始不了也寫在同一個地方
+        Show(PromptContent.For(host, p), notify: () => p is not (MeetingDetector.Prompt.AutoStart or MeetingDetector.Prompt.StartFailed) && host.Notifier.MeetingPrompt(p));
     }
 
     /// <summary>定時停止的倒數（R110.3、M§84）</summary>

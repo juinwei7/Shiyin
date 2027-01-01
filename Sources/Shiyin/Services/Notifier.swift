@@ -46,20 +46,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         return status == .authorized || status == .provisional
     }
 
-    /// 偵測到會議（design §21.7）
-    func meetingPrompt(_ prompt: MeetingDetector.Prompt) {
+    /// 偵測到會議（design §21.7）。stops：會議結束的倒數在跑
+    func meetingPrompt(_ prompt: MeetingDetector.Prompt, stops: Bool) {
         let content = UNMutableNotificationContent()
         switch prompt {
-        // 自動開始的倒數不用通知（design §153.3）
-        case .start(let app), .autoStart(let app):
+        // 自動開始的倒數、開始不了都不用通知（design §153.3）
+        case .start(let app), .autoStart(let app), .startFailed(let app):
             content.title = String(localized: "\(app.name) 正在開會")
             content.body = String(localized: "要開始錄音嗎？")
             content.categoryIdentifier = "MEETING_START"
             content.userInfo = ["bundle": app.bundleID]
         case .stop(let app):
             content.title = String(localized: "會議好像結束了")
-            content.body = AppSettings.autoStopOnMeetingEnd ? String(localized: "\(AppSettings.meetingEndCountdown) 秒後自動停止錄音並轉錄")
-                                                            : String(localized: "要停止錄音並轉錄嗎？")
+            content.body = stops ? String(localized: "\(AppSettings.meetingEndCountdown) 秒後自動停止錄音並轉錄")
+                                 : String(localized: "要停止錄音並轉錄嗎？")
             content.categoryIdentifier = "MEETING_STOP"
             content.userInfo = ["bundle": app.bundleID]
         }

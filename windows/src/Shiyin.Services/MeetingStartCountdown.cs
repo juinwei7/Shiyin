@@ -65,8 +65,10 @@ public sealed class MeetingStartCountdown(MeetingDetector detector, Func<bool> i
             else if (now >= deadline)
             {
                 Close();
+                // 倒數到一半電腦睡著了：醒來時那場會議不一定還在，還在用的話會再倒數一次
+                if (now - deadline >= TimeSpan.FromSeconds(5)) detector.AskLater(target.Id);
                 // 倒數時在設定改了主意
-                if (detector.Setting == MeetingDetector.Mode.Auto && !detector.Muted.Contains(target.Id)) starting = target;
+                else if (detector.Setting == MeetingDetector.Mode.Auto && !detector.Muted.Contains(target.Id)) starting = target;
             }
             else return;
         }

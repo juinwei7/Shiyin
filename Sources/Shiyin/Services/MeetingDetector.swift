@@ -15,6 +15,8 @@ final class MeetingDetector {
         case start(MeetingApp)
         /// 設定是自動開始（R184）：倒數完開始錄
         case autoStart(MeetingApp)
+        /// 倒數完卻開始不了（沒有麥克風權限、音源開不起來，R184.2）
+        case startFailed(MeetingApp)
         case stop(MeetingApp)
     }
 
@@ -44,6 +46,8 @@ final class MeetingDetector {
 
     private var timer: Timer?
     private var calls = MeetingCalls()
+    /// 看過第一次了（拾音剛打開、剛從「不用管」改回來時是 false）
+    private(set) var watching = false
     /// 正在背景問系統哪些 app 在用麥克風：還沒回來就不再問
     private var querying = false
     #if DEBUG
@@ -64,6 +68,7 @@ final class MeetingDetector {
     func isUsing(_ app: MeetingApp) -> Bool { calls.isUsing(app.bundleID) }
     func startedRecording(for bundleID: String, automatically: Bool) { calls.startedRecording(for: bundleID, automatically: automatically) }
     func forget(_ app: MeetingApp) { calls.forget(app.bundleID) }
+    func askLater(_ app: MeetingApp) { calls.askLater(app.bundleID) }
 
     static var muted: [String] { UserDefaults.standard.stringArray(forKey: mutedKey) ?? [] }
 
@@ -93,7 +98,7 @@ final class MeetingDetector {
 
     /// 問系統要一個一個程序問，一次十幾毫秒：在背景問（原本在主執行緒，每 2 秒掉一兩格，2026-12-22 量的）
     private func tick() {
-        guard Self.mode != .off else { evaluate([]); return }
+        guard Self.mode != .off else { stopWatching(); return }
         guard !querying else { return }
         querying = true
         Task.detached(priority: .utility) { [weak self] in
@@ -104,16 +109,29 @@ final class MeetingDetector {
 
     private func queried(_ using: Set<String>) {
         querying = false
-        evaluate(Self.mode == .off ? [] : simulating(using))
+        if Self.mode == .off { stopWatching() } else { evaluate(simulating(using)) }
+    }
+
+    /// 「不用管」：是不看了，不是大家都停了。當成都停了的話，正在錄的會議會被停掉，自動開始的還會放到垃圾桶
+    private func stopWatching() {
+        calls = MeetingCalls()
+        watching = false
     }
 
     private func evaluate(_ using: Set<String>) {
-        for event in calls.update(now: Date(), using: using, recording: isRecording(), muted: Set(Self.muted)) {
+        if !watching {
+            watching = true
+            calls.alreadyRunning(using)
+        }
+        let muted = Set(Self.muted)
+        for event in calls.update(now: Date(), using: using, recording: isRecording(), muted: muted) {
             switch event {
             case .start(let id, let recorded):
                 log.info("meeting app started using the microphone: \(id, privacy: .public)")
                 onPrompt?(Self.startsItself(id, recorded: recorded, mode: Self.mode) ? .autoStart(Self.app(id)) : .start(Self.app(id)))
-            case .brief(let id):
+            case .brief(let id, let others):
+                // 別的會議 app 還在開（一場剛結束就換到另一個 app 開）：錄到的是那一場，繼續錄。瀏覽器、不要再提醒的本來就不會自己錄，不算
+                guard !others.contains(where: { Self.meetingApps[$0] != nil && !muted.contains($0) }) else { continue }
                 log.info("meeting app used the microphone for less than a minute: \(id, privacy: .public)")
                 onBrief?(Self.app(id))
             case .stop(let id):
@@ -123,7 +141,7 @@ final class MeetingDetector {
         }
     }
 
-    private static func app(_ id: String) -> MeetingApp { MeetingApp(bundleID: id, name: displayName(id)) }
+    static func app(_ id: String) -> MeetingApp { MeetingApp(bundleID: id, name: displayName(id)) }
 
     /// 正在用麥克風的已知會議 app（拾音自己、系統程序不算）
     nonisolated private static func runningMeetingApps() -> Set<String> {
@@ -197,6 +215,10 @@ final class MeetingDetector {
 
     /// 已知名單裡的 ID：完全相同，或是它的 helper（前綴相同，例如 com.google.Chrome.helper）
     nonisolated static func known(_ bundle: String) -> String? {
+        // Safari 的網頁由 WebKit 的 GPU 程序收音（GitHub #4 的 log）；別的 app 裡的網頁也是它，Safari 沒開著就不算
+        if bundle == "com.apple.WebKit.GPU" {
+            return NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty ? nil : "com.apple.Safari"
+        }
         let all = Array(meetingApps.keys) + Array(browsers.keys)
         return all.first { bundle == $0 || bundle.hasPrefix($0 + ".") }
     }

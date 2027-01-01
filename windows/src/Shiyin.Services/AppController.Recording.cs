@@ -11,8 +11,8 @@ public sealed partial class AppController
 {
     // MARK: 錄音（R1、R2）
 
-    /// <summary>自動開始的那一場（R184、M§153.4）；Brief：哪個 app 不到 1 分鐘就不用麥克風了，存檔時放到垃圾桶</summary>
-    (long Id, string? Brief)? automaticRecording;
+    /// <summary>因為會議 app 在開會才開始的那一場：哪個 app、是不是倒數完自己開始的、是不是不到 1 分鐘就結束了（存檔時放到垃圾桶，M§153.4）</summary>
+    (long Id, MeetingDetector.MeetingApp App, bool Automatic, bool Brief)? meetingAppRecording;
 
     /// <summary>
     /// 開始錄音：建一場會議、開始錄。回傳會議 id（沒開始回傳 null）。
@@ -34,8 +34,10 @@ public sealed partial class AppController
                 Language = Settings.DefaultMeetingLanguage.Code(),
             }, null);
             var id = meeting.Id!.Value;
-            automaticRecording = automatic ? (id, null) : null;
+            meetingAppRecording = app is null ? null : (id, new(app, MeetingDetector.DisplayName(app)), automatic, false);
             StartRecorder(id, meeting.MeetingLanguage, source);
+            // 音源開不起來、沒有麥克風權限：空的會議會刪掉（RecordingFinished），留在原本的畫面
+            if (!Recorder.IsRecording) return null;
             if (app is not null) Detector?.StartedRecording(app, automatic);
             Changed?.Invoke(null);
             if (automatic) StartedAutomatically?.Invoke(id); else Reveal?.Invoke(id);
@@ -63,14 +65,18 @@ public sealed partial class AppController
 
     /// <summary>
     /// 自動開始的那場不到 1 分鐘就結束了（語音訊息、試麥克風；R184.4、M§153.4）：停止、放到垃圾桶、不轉錄。
-    /// 使用者動過的（標記、筆記、截圖…）不丟，照平常的「會議好像結束了」
+    /// 使用者動過的（標記、筆記、截圖…；筆記打到一半、正在回答提問也算）不丟，照平常的「會議好像結束了」
     /// </summary>
-    public void DiscardBrief(string app)
+    public void DiscardBrief()
     {
-        if (automaticRecording is not { } started || !Recorder.IsRecording || Recorder.MeetingId != started.Id || !Db.IsUntouchedRecording(started.Id)) return;
-        automaticRecording = (started.Id, app);
+        if (meetingAppRecording is not { Automatic: true } started || !Recorder.IsRecording || Recorder.MeetingId != started.Id
+            || InUse?.Invoke(started.Id) == true || !Db.IsUntouchedRecording(started.Id)) return;
+        meetingAppRecording = started with { Brief = true };
         Recorder.Stop();
     }
+
+    /// <summary>畫面上正在用這一場、但還沒存進資料庫：筆記打到一半、正在回答錄音中的提問（App 給）</summary>
+    public Func<long, bool>? InUse { get; set; }
 
     /// <summary>DEBUG：用音訊檔模擬錄音（record-sim）</summary>
     public long? StartSimulatedRecording(string file, double speed, bool both, long? folder, bool systemSilent = false, bool stereo = false)
@@ -89,8 +95,9 @@ public sealed partial class AppController
 
     public void ToggleRecording(long? folder)
     {
-        if (Recorder.IsRecording) Recorder.Stop();
-        else StartRecording(folder);
+        if (!Recorder.IsRecording) StartRecording(folder);
+        // 看到倒數就按錄音，剛好跟倒數完自動開始撞在一起：是要錄，不是要停
+        else if (meetingAppRecording is not { Automatic: true } started || started.Id != Recorder.MeetingId || Recorder.Elapsed >= 1.5) Recorder.Stop();
     }
 
     /// <summary>錄音結束：把錄音檔接到會議上並排轉錄（R2.5）</summary>
@@ -99,8 +106,8 @@ public sealed partial class AppController
         // 會議結束的倒數停的（動態寫原因，M§123.1）：用過就清掉
         var meetingEnded = MeetingEndStopped == result.MeetingId;
         MeetingEndStopped = null;
-        var brief = automaticRecording is { } automatic && automatic.Id == result.MeetingId ? automatic.Brief : null;
-        automaticRecording = null;
+        var meetingApp = meetingAppRecording?.Id == result.MeetingId ? meetingAppRecording : null;
+        meetingAppRecording = null;
         try
         {
             if (result.Error is not null)
@@ -119,6 +126,8 @@ public sealed partial class AppController
                 if (result.File is { } empty) File.Delete(empty);
                 Db.DeleteMeeting(result.MeetingId);
                 Changed?.Invoke(null);
+                // 人在會議裡，看不到主視窗上寫原因的對話框
+                if (result.File is null && meetingApp is { App: var failed }) StartFailed?.Invoke(failed);
                 return;
             }
             var destination = Path.Combine(Paths.Audio, $"{result.MeetingId}.wav");
@@ -131,13 +140,13 @@ public sealed partial class AppController
                 if (result.Duration > 0) meeting.DurationSeconds = (int)Math.Round(result.Duration, MidpointRounding.AwayFromZero);
                 Db.UpdateMeeting(meeting);
                 // 自動開始、不到 1 分鐘就結束的（R184.4）：錄音檔接好了，放到垃圾桶，不轉錄、不算進統計
-                if (brief is not null)
+                if (meetingApp is { Brief: true, App: var brief })
                 {
                     Db.SetTrashed(result.MeetingId, true);
                     Activity?.Recorded(result.MeetingId, meeting.DisplayTitle, "brief");
                     Discarded?.Invoke(result.MeetingId);
                     Changed?.Invoke(null);
-                    Notice?.Invoke(L.F("%@ 用麥克風不到 1 分鐘，這段錄音放到垃圾桶了", brief));
+                    Notice?.Invoke(L.F("%@ 用麥克風不到 1 分鐘，這段錄音放到垃圾桶了", brief.Name));
                     return;
                 }
                 // 沒人說話太久而自動停止：只轉錄到最後說話後 15 秒（M§35.3、R48.3）

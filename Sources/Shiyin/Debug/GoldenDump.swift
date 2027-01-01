@@ -1217,7 +1217,7 @@ enum GoldenDump {
             }]
         })
         // 誰在用麥克風 → 提醒、自動開始、不到 1 分鐘、會議結束（R184、design §153.2）。每 2 秒看一次；
-        // using 是 [app, 從第幾秒, 到第幾秒]、recording 是 [從, 到]、started、automatic、forget 是 [app, 第幾秒]
+        // using 是 [app, 從第幾秒, 到第幾秒]、recording 是 [從, 到]、started、automatic、forget、already、later 是 [app, 第幾秒]
         w.json("util/meeting-calls.json", (f["meetingCallCases"] as? [Object] ?? []).map { c -> Object in
             let using = (c["using"] as? [[Any]] ?? []).map { (app: $0[0] as? String ?? "", from: $0[1] as? Int ?? 0, to: $0[2] as? Int ?? 0) }
             let recording = c["recording"] as? [[Int]] ?? []
@@ -1228,11 +1228,13 @@ enum GoldenDump {
                 apps("started", at).forEach { calls.startedRecording(for: $0, automatically: false) }
                 apps("automatic", at).forEach { calls.startedRecording(for: $0, automatically: true) }
                 apps("forget", at).forEach { calls.forget($0) }
+                apps("later", at).forEach { calls.askLater($0) }
+                calls.alreadyRunning(Set(apps("already", at)))
                 for event in calls.update(now: Date(timeIntervalSince1970: Double(at)), using: Set(using.filter { $0.from <= at && at < $0.to }.map(\.app)),
                                           recording: recording.contains { $0[0] <= at && at < $0[1] }, muted: Set(c["muted"] as? [String] ?? [])) {
                     switch event {
                     case .start(let app, let recorded): events.append([at, recorded ? "startRecorded" : "start", app])
-                    case .brief(let app): events.append([at, "brief", app])
+                    case .brief(let app, let others): events.append([at, "brief", ([app] + others).joined(separator: "+")])
                     case .stop(let app): events.append([at, "stop", app])
                     }
                 }

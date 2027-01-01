@@ -116,6 +116,8 @@ public sealed partial class MainWindow : Window
         detailView = new DetailView(host, this);
         // 雲端紀錄（M§117.3）：正在看的那場的編輯器、編輯會議的畫面、「拆成兩句」開著時，別台的版本先不套用（同步的那條執行緒來問，只讀幾個欄位）
         host.Cloud.Editing = id => EditingMeeting == id || Dialogs.SplittingMeeting == id || (State.Selection == id && detailView.Editing);
+        // 自動開始的那場要不要丟（M§153.4）：筆記打到一半、正在回答錄音中的提問，都還沒進資料庫
+        host.Controller.InUse = id => (State.Selection == id && detailView.Editing) || host.Ask.LiveBusy;
         // 移進共用資料夾、同事還看不到時（M§126.2）：說明＋照樣移過去／打開雲端紀錄
         host.Controller.SharedMovePrompt = (ids, folder) => _ = SharedFolderDialog.MovePrompt(this, ids, folder);
         // 本機只留最近的錄音（M§127）：編輯畫面開著、正在播的那場不移走

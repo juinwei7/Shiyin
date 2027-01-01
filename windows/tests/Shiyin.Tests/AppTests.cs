@@ -456,7 +456,7 @@ public sealed partial class AppTests : IDisposable
         Assert.Equal((0, id), (revealed.Count, Assert.Single(started)));
         await Eventually(() => recorder.Elapsed >= 0.8, 10);
         // 別場（已經不是正在錄的）的不算
-        controller.DiscardBrief("LINE");
+        controller.DiscardBrief();
         Assert.False(recorder.IsRecording);
         var meeting = db.Meeting(id)!;
         Assert.NotNull(meeting.DeletedAt);
@@ -472,22 +472,39 @@ public sealed partial class AppTests : IDisposable
         id = controller.StartRecording(null, "line.exe", automatic: true)!.Value;
         await Eventually(() => recorder.Elapsed >= 0.8, 10);
         db.AddBookmark(id, 0.5);
-        controller.DiscardBrief("LINE");
+        controller.DiscardBrief();
         Assert.True(recorder.IsRecording);
         recorder.Stop();
         Assert.Null(db.Meeting(id)!.DeletedAt);
         Assert.Equal(JobKind.Transcribe, db.LatestJob(id)!.Kind);
         Assert.Equal(1, Recorded());
 
+        // 筆記打到一半、正在回答提問（還沒進資料庫，App 說的）：不丟
+        id = controller.StartRecording(null, "line.exe", automatic: true)!.Value;
+        await Eventually(() => recorder.Elapsed >= 0.8, 10);
+        controller.InUse = open => open == id;
+        controller.DiscardBrief();
+        Assert.True(recorder.IsRecording);
+        controller.InUse = null;
+        // 看到倒數就按錄音的快捷鍵、剛好已經自動開始：是要錄，不是要停；過了一下再按才是停
+        controller.ToggleRecording(null);
+        Assert.Equal(recorder.Elapsed < 1.5, recorder.IsRecording);
+        if (recorder.IsRecording)
+        {
+            await Eventually(() => recorder.Elapsed >= 1.6, 10);
+            controller.ToggleRecording(null);
+        }
+        Assert.False(recorder.IsRecording);
+
         // 按了提醒的「開始錄音」、自己按的：不丟；自己按的照設定的來源
         id = controller.StartRecording(null, "line.exe")!.Value;
         Assert.Equal("both", db.Meeting(id)!.Channels);
-        controller.DiscardBrief("LINE");
+        controller.DiscardBrief();
         Assert.True(recorder.IsRecording);
         recorder.Stop();
         id = controller.StartRecording(null)!.Value;
         Assert.Equal("mic", db.Meeting(id)!.Channels);
-        controller.DiscardBrief("LINE");
+        controller.DiscardBrief();
         Assert.True(recorder.IsRecording);
         recorder.Stop();
         Assert.Single(discarded);
@@ -495,6 +512,33 @@ public sealed partial class AppTests : IDisposable
         id = controller.StartRecording(null, "line.exe", automatic: true)!.Value;
         Assert.Equal("system", db.Meeting(id)!.Channels);   // 只錄電腦聲音的照舊
         recorder.Stop();
+    }
+
+    /// <summary>自動開始、從提醒按的開始不了（沒有麥克風、沒有權限；R184.2）：空的會議刪掉、不切過去、在倒數的地方說一聲。自己按的照舊只有主視窗上的錯誤</summary>
+    [Fact]
+    public async Task MeetingRecordingThatCannotStart()
+    {
+        var settings = AppSettings.InMemory();   // 測試用的 Recorder 沒有音源：開始不了
+        var controller = Controller(settings, out var recorder, detector: new MeetingDetector(new FakeUsage(), settings));
+        List<long> shown = [];
+        List<string> failed = [];
+        controller.Reveal += shown.Add;
+        controller.StartedAutomatically += shown.Add;
+        controller.StartFailed += app => { lock (failed) failed.Add(app.Name); };
+        Task Gone() => Eventually(() => db.AllMeetingsIncludingTrash().Count == 0, 10);
+
+        Assert.Null(controller.StartRecording(null, "zoom.exe", automatic: true));
+        await Gone();
+        Assert.StartsWith("沒辦法開始錄音", recorder.FailureMessage);
+        Assert.Null(controller.StartRecording(null, "msteams_8wekyb3d8bbwe"));
+        await Gone();
+        Assert.Null(controller.StartRecording(null));
+        await Gone();
+        await Eventually(() => { lock (failed) return failed.Count == 2; }, 10);
+        await Task.Delay(100);
+        Assert.Equal(["Zoom", "Microsoft Teams"], failed);
+        Assert.Empty(shown);
+        Assert.False(recorder.IsRecording);
     }
 
     /// <summary>動過的錄音不丟（R184.4）：同 Mac 的 testUntouchedRecording</summary>
@@ -518,6 +562,9 @@ public sealed partial class AppTests : IDisposable
         var invited = Recording();
         db.UpdateInfo(invited, participants: "王經理");
         Assert.False(db.IsUntouchedRecording(invited));
+        var filed = Recording();
+        db.SetFolderDecided(filed);   // 自己移進、移出資料夾
+        Assert.False(db.IsUntouchedRecording(filed));
         Assert.False(db.IsUntouchedRecording(99_999));   // 找不到的不能當成沒動過
     }
 

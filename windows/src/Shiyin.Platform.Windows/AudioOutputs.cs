@@ -44,12 +44,13 @@ public static class AudioOutputs
         }
         foreach (var device in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
         {
+            using var _ = device;
             try
             {
                 var sessions = device.AudioSessionManager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
-                    var session = sessions[i];
+                    using var session = sessions[i];
                     if (session.IsSystemSoundsSession || session.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive) continue;
                     if (session.AudioMeterInformation.MasterPeakValue <= 0) continue;
                     var pid = (int)session.GetProcessID;

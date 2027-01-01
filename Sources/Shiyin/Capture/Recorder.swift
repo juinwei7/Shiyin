@@ -292,6 +292,7 @@ final class Recorder {
         self.language = language
         simulationEnded = false
         begin(meetingId: meetingId) {
+            guard FileManager.default.fileExists(atPath: file.path) else { return [] }   // 沒有音源：驗開始不了的時候（design §153.3）
             let source = FileSource(url: file, speed: speed, stereo: stereo)
             source.deviceUID = AppSettings.inputDeviceUID
             source.onEnded = { [weak self] in Task { @MainActor in self?.simulationEnded = true } }

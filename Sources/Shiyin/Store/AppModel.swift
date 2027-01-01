@@ -550,13 +550,16 @@ final class AppModel {
     var importingCount = 0
     /// 偵測線上會議（design §21.7；MeetingDetection.swift）
     @ObservationIgnored let meetingDetector = MeetingDetector()
-    /// 偵測到開會、自動開始錄音的倒數（R184、design §153.3）；自動開始的是哪一場、原本在看哪一場、是不是不到 1 分鐘就結束了（§153.4）
+    /// 偵測到開會、自動開始錄音的倒數（R184、design §153.3）
     @ObservationIgnored var meetingStartTask: Task<Void, Never>?
     var meetingStartDeadline: Date?
-    @ObservationIgnored var automaticRecording: (id: Int64, before: Int64?, brief: String?)?
+    /// 因為會議 app 在開會才開始的那一場：哪個 app、是不是倒數完自己開始的、原本在看哪一場、是不是不到 1 分鐘就結束了（§153.4）
+    @ObservationIgnored var meetingAppRecording: (id: Int64, app: MeetingDetector.MeetingApp, automatic: Bool, before: Int64?, brief: Bool)?
     /// 會議結束的倒數（R95）：時間到時還在錄同一場、會議 app 沒有又開始用麥克風，就停止並轉錄
     @ObservationIgnored var meetingEndTask: Task<Void, Never>?
     var meetingEndDeadline: Date?
+    /// 按過「繼續錄」的那場（R184.8）
+    @ObservationIgnored var meetingEndDeclined: Int64?
     /// 因為會議結束而自動停止的那場（動態的「錄音完成」寫原因，design §123.1）
     @ObservationIgnored var meetingEndStopped: Int64?
     /// 動態（鈴鐺，design §123.4）：打開著、要展開的那一條（點了公告的通知）

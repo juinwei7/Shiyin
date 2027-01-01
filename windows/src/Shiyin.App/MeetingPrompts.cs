@@ -37,12 +37,14 @@ public sealed record PromptContent(MeetingDetector.Prompt? Prompt, string Messag
                 return new(prompt, Starting(host.MeetingStart.Seconds),
                     [new("later", L.T("這次不用"), () => Then(() => { })), new("mute", L.T("不要再提醒這個 app"), () => Then(Mute)),
                      new("start", L.T("馬上開始"), () => Then(Record))], host.MeetingStart.Deadline, Starting);
+            case MeetingDetector.Prompt.StartFailed:
+                return new(prompt, L.T("沒辦法開始錄音，打開拾音看原因"), [new("open", L.T("打開拾音"), () => IslandWindow.OpenShiyin(host, null))]);
             default:
-                // 「繼續錄」「停止並轉錄」都取消倒數（R95）
+                // 「繼續錄」「停止並轉錄」都取消倒數（R95）；「繼續錄」之後這場只提醒
                 string Ending(int seconds) => L.F("會議好像結束了，%lld 秒後自動停止錄音", (long)seconds);
                 var deadline = host.MeetingEnd.Deadline;
                 return new(prompt, deadline is null ? L.T("會議好像結束了，要停止錄音嗎？") : Ending(host.MeetingEnd.Seconds),
-                    [new("continue", L.T("繼續錄"), host.MeetingEnd.Cancel), new("stop", L.T("停止並轉錄"), () => { host.MeetingEnd.Cancel(); host.Recorder.Stop(); })],
+                    [new("continue", L.T("繼續錄"), host.MeetingEnd.Continue), new("stop", L.T("停止並轉錄"), () => { host.MeetingEnd.Cancel(); host.Recorder.Stop(); })],
                     deadline, Ending);
         }
     }
@@ -97,6 +99,8 @@ public sealed class MeetingPromptWindow : Window
             else if (message.Text != shown.Text) message.Text = shown.Text;
         });
         Closed += (_, _) => timer.Stop();
+        // 使用者自己按 ✕、Alt+F4（程式的 Close() 不會觸發）：還沒開始錄的當成「這次不用」，不能關掉了還照樣開始錄。會議結束的倒數照舊跑完
+        AppWindow.Closing += (_, _) => shown.Actions.FirstOrDefault(a => a.Id == "later")?.Run();
     }
 
     /// <summary>按其中一個按鈕（DEBUG 的 meetingaction 也走這裡）</summary>

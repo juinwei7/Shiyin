@@ -27388,6 +27388,23 @@
         }
       }
     },
+    "沒辦法開始錄音，打開拾音看原因": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没办法开始录音，打开拾音看原因"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t start recording. Open Shiyin to see why."
+          }
+        }
+      }
+    },
     "沒辦法開始錄音：%@": {
       "extractionState": "manual",
       "localizations": {
