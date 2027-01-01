@@ -72,6 +72,49 @@ public static partial class ControlPipe
 
     static JsonNode Ok => new JsonObject { ["ok"] = true };
 
+    /// <summary>
+    /// gcstress：一直放上、拆掉 40 個錄音按鈕那種按鈕（右邊的箭頭是 WinUI 包著另一個元件做的），拆的時候另一個執行緒一直要 8 MB 的記憶體
+    ///（同上傳錄音的緩衝）逼出完整回收。回做了幾輪、拆的時候碰到幾次完整回收；當掉的話 shiyinctl 收不到回覆。
+    /// 還掉的記憶體要馬上被塗掉才看得出來：先在登錄檔把 Shiyin.exe 的 GlobalFlag 設成 0x30（design-windows §11.106）
+    /// </summary>
+    static async Task<JsonNode> GcStress(AppHost host, MainWindow main, double seconds, bool off)
+    {
+        var (collections, rounds, stop, tearing) = (0, 0, false, false);
+        var allocate = new Thread(() =>
+        {
+            while (!Volatile.Read(ref stop))
+                if (Volatile.Read(ref tearing)) GC.KeepAlive(new byte[8 * 1024 * 1024]);
+                else Thread.SpinWait(50);
+        }) { IsBackground = true };
+        FullCollections.DebugOff = off;
+        try
+        {
+            allocate.Start();
+            for (var until = Environment.TickCount64 + (long)(seconds * 1000); Environment.TickCount64 < until; rounds++)
+            {
+                await host.OnUI(main.DebugAddButtons);
+                // C# 這邊的包裝先回收掉（還在的話，拆的時候元件不會當場釋放）。在 UI 執行緒做：這時候它不可能正在拆
+                await host.OnUI(GC.Collect);
+                GC.WaitForPendingFinalizers();
+                await host.OnUI(() =>
+                {
+                    var before = GC.CollectionCount(2);
+                    Volatile.Write(ref tearing, true);
+                    main.DebugRemoveButtons();
+                    Volatile.Write(ref tearing, false);
+                    collections += GC.CollectionCount(2) - before;
+                });
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref stop, true);
+            allocate.Join();
+            FullCollections.DebugOff = false;
+        }
+        return new JsonObject { ["rounds"] = rounds, ["fullCollections"] = collections, ["mode"] = System.Runtime.GCSettings.LatencyMode.ToString() };
+    }
+
     const string LaterKey = "__later";
     static Task<JsonNode>? later;
 
@@ -638,6 +681,10 @@ public static partial class ControlPipe
                 debugExport?.Cancel();
                 return Ok;
             }
+            // gcstress <秒> [off]：一直放上、拆掉按鈕，拆的時候在別的執行緒逼出完整回收，看會不會當掉（design-windows §11.106）。
+            // off 是不保護，對照用
+            case "gcstress" when args.Length > 1 && main is not null && double.TryParse(args[1], out var stressSeconds):
+                return Later(() => Task.Run(() => GcStress(host, main, stressSeconds, args.Contains("off"))));
             // metrics [reset]：UI 執行緒最長卡住多久（同 Mac 的 metrics，M§21.12）；加 reset 讀完歸零
             case "metrics":
             {

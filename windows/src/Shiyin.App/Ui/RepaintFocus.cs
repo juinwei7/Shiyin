@@ -54,6 +54,7 @@ public sealed class RepaintFocus
     /// <param name="next">做完要給誰（加了一列：它的輸入框），參數是按的時候的焦點方式，回 null 是停在 rest；沒給就是新的同一顆</param>
     public void Run(UIElement content, Action build, Func<FocusState, Control?>? next = null)
     {
+        using var drawing = Services.FullCollections.Hold();   // 對話框、編輯器、詞彙表的整塊重畫都走這裡
         round++;
         var now = Focused;
         var state = FocusState.Programmatic;

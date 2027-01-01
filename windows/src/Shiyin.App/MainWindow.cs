@@ -611,6 +611,7 @@ public sealed partial class MainWindow : Window
 
     public void Refresh()
     {
+        using var held = FullCollections.Hold();
         BuildToolbar();
         BuildFolders();
         BuildList();
@@ -782,6 +783,19 @@ public sealed partial class MainWindow : Window
         toolbar.Children.Add(Ui.IconButton(Symbol.Message, L.T("問所有會議，回答附上是哪一場會議、哪個時間點"), () => App.Current.ShowAskAll()));
         toolbar.Children.Add(Ui.IconButton(Symbol.Setting, L.T("設定"), () => App.Current.ShowSettings()));
     }
+
+#if DEBUG
+    /// <summary>gcstress：工具列後面多放 40 個錄音按鈕那種按鈕，馬上排版（箭頭是排版時才建的）；再一次拆掉</summary>
+    public void DebugAddButtons()
+    {
+        var extra = new StackPanel();
+        for (var i = 0; i < 40; i++) extra.Children.Add(new SplitButton { Content = "x" });
+        toolbar.Children.Add(extra);
+        toolbar.UpdateLayout();
+    }
+
+    public void DebugRemoveButtons() => toolbar.Children.RemoveAt(toolbar.Children.Count - 1);
+#endif
 
     /// <summary>錄音按鈕的下拉選單：錄音來源、麥克風（R58.1）、會議語言</summary>
     void FillRecordMenu(MenuFlyout menu)

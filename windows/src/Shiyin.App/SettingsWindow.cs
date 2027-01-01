@@ -284,6 +284,7 @@ public sealed class SettingsWindow : Window
     /// <param name="next">重畫後焦點給誰（加了一段：它的輸入框），同 <see cref="RepaintFocus.Run"/></param>
     void Show(Func<FocusState, Control?>? next = null)
     {
+        using var held = FullCollections.Hold();
         afterTyping?.Stop();
         downloading.Clear();
         modelsKey = ModelsKey();   // 先記再畫：畫到一半又變了，下一次的事件看得出來

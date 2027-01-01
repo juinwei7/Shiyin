@@ -334,6 +334,7 @@ public sealed class AppHost
     {
         // 結束中：服務一個一個關掉了，畫面不再跟著更新（不然會用到關掉的播放器、資料庫）
         if (shuttingDown) return;
+        using var held = FullCollections.Hold();
         try { action(); }
         catch (Exception e) { Log.Error($"ui callback failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
     });
@@ -344,8 +345,11 @@ public sealed class AppHost
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Run()
         {
-            try { action(); }
-            catch (Exception e) { Log.Error($"ui callback failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+            using (FullCollections.Hold())
+            {
+                try { action(); }
+                catch (Exception e) { Log.Error($"ui callback failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+            }
             done.TrySetResult();
         }
         if (dispatcher.HasThreadAccess) Run();

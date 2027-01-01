@@ -1336,7 +1336,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - Windows 的 ISO：微軟下載頁擋自動下載，用 UUP dump 的 convert 腳本在 Mac 上做（26100.1、不含更新）。
   - 全自動安裝：`make-payload.sh` 做第二張光碟（`payload/autounattend.xml`：略過 TPM 檢查、本機帳號 `shiyin`、自動登入；`payload/shiyin-setup.ps1`：virtio 驅動程式、OpenSSH Server 和金鑰、不睡眠不鎖定、關掉自動更新、長路徑、原始碼資料夾不即時掃毒）。UTM 用 AppleScript 建虛擬機（`make new virtual machine`，再逐項 `update configuration`）。
   - 裝在虛擬機裡：.NET 10 SDK（`~\.dotnet`）、`dotnet-dump`、WebView2 執行階段（UUP 做的映像檔沒有）、VC++ 執行階段 ARM64（官方 whisper.cpp 的 DLL 要）。沒有 Visual Studio Build Tools：whisper 用官方 b5454 的 Windows ARM64 版（`GGML_BACKEND_DL`，§8）放在 `C:\xfer\whisper-arm64`，`shiyin_whisper.dll` 在 Mac 上用 zig 交叉編譯（`aarch64-windows-gnu`）。正式發布的 DLL 由 CI 用 `build-whisper.ps1` 建（靜態連結執行階段）。
-  - 當掉時：WER LocalDumps 把 `Shiyin.exe` 的 dump 寫到 `C:\dumps`，用 `dotnet-dump analyze` 看（`clrstack -all`、`pe`）。DEBUG 版另外把每個例外記在 `%TEMP%\shiyin-exceptions.log`（含呼叫堆疊）。
+  - 當掉時：WER LocalDumps 把 `Shiyin.exe` 的 dump（完整的、留最新 2 份）寫到 `C:\dumps`，用 `dotnet-dump analyze` 看（`clrstack -all`、`pe`）；WinUI、CoreCLR 裡面停在哪，把 dump 拿回 Mac 用 `vm/dump-stack.py` 看（`0xc000027b` 會列出裡面存的錯誤）。DEBUG 版另外把每個例外記在 `%TEMP%\shiyin-exceptions.log`（含呼叫堆疊）。懷疑是用到已經還掉的記憶體（代碼 `0xc0000409`、`0xc0000005`，偶爾才一次）：用 `GlobalFlag` 讓還掉的記憶體馬上被塗掉，碰到一次就會當在原地（做法在 §11.106）。
 - 從 Mac 操作：`sync.sh` 把工作目錄（git 追蹤和還沒加的檔案）同步到 `C:\src`（不用共用資料夾：桌面有 iCloud）；`ssh.sh`、`run.sh` 在 SSH 的工作階段跑 PowerShell（建置、測試）；`ps/rebuild.ps1` 重建 DEBUG 版；`ctl.sh` 送控制通道的指令。Mac 上的本機伺服器（假的整理工具、更新檔）用 `ssh -R <埠>:127.0.0.1:<埠>` 讓虛擬機從 127.0.0.1 連過來。
 - 虛擬機**沒有音效裝置**：WASAPI 的錄音、換裝置、播放的聲音都測不到，錄音用 `record-sim`；真的麥克風、電腦聲音要使用者的電腦（W0.3）。
 - 要驗「有程式在用麥克風」、真的錄音走一遍時，暫時加一張沒有聲音的假音效卡（驗 R184 用的）：
@@ -1404,6 +1404,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 | D300 | Windows 版先建成草稿，同一份檔案檢查過不會被 Microsoft Defender 擋才公開（§14.3；2026-12-30） | 照舊推 tag 就公開：被擋的時候新用戶裝不起來，要等人回報才知道。發布前先手動建一次來檢查：每次建出來的檔案不一樣，檢查過的不是使用者下載的那一份。換打包方式直到不被判：是在躲偵測，下一版還是會碰到，微軟更正、正式的簽章才治本。取捨：每次發 Windows 版多一步，要開虛擬機（約五分鐘） |
 | D301 | 官網的 Windows 安裝檔固定在一個檢查過的版本，換大版號才換，其他版本靠 app 自己更新（website.md §7；2026-12-30） | 每版都換：12 月發了二十多版，沒簽章的檔案每一版的信譽都從零開始，SmartScreen 一直擋、Defender 每版都可能誤判。只給一個小的線上安裝程式：沒簽章又會去下載執行別的程式，更像木馬，還要另外寫。買憑證：個人的一年要兩百歐元左右，剛開始一樣要累積信譽，之後再看。Microsoft Store：更新要等審核，使用者不想綁在上面。取捨：新用戶第一次打開的是舊一點的版本；固定的那一版有嚴重的問題時要換掉、重新累積 |
 | D309 | 偵測會議看兩個來源：收音裝置上的工作階段、麥克風使用紀錄，哪一個說有就算（R184.11、§12.4；2027-01-01，改 D55） | 只看使用紀錄（D55）：沒有官方文件，有人回報 2026 年 10 月的更新之後 Windows 11 不再寫它，那些電腦完全偵測不到會議（手邊的 24H2 還會寫）；程式當掉時「使用中」會一直留著，自動開始錄音會錄到沒有會議的時間。只看工作階段：獨佔模式的、經過虛擬音效裝置的不一定列得出來，兩個都看比較不會漏。瀏覽器、WebView2 用另一個程序收音（D55 的顧慮）：往上找打開它的程式就對得到。取捨：每 2 秒多列一次收音裝置 |
+| D310 | 主執行緒在換畫面的那一小段時間請 .NET 不做完整回收，最多半秒（§11.106；2027-01-01） | 工具列沒變就不重做：只少一個按鈕，會議頁上方那一排、選單按鈕、進度環還是每次換新的。不用 `SplitButton`、`DropDownButton`、`ProgressRing`：到處都在用，要自己重畫一套。上傳的緩衝重複使用：只少一個來源，轉錄、讀大檔一樣會引發。升級 WinUI：2026-12-31 的原始碼這一段還是一樣。一直開著「不做完整回收」：記憶體會一直長 |
 
 ### 11.68 詞彙頁：清單為主（R138，M§110）
 
@@ -2027,3 +2028,20 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **DEBUG**：`--set debugNoCli=YES` 也當成沒有 grok；`state` 的 `tools.grok`、`summarizer` 的 `loggedIn.grok`；`loginrefresh` 也查 grok。
 - **測試**：`GrokCliTests`（參數、環境變數跟 Mac 的原始碼比對、結果和代號的讀法、假的 grok 走一遍）、`ServicesTests.GrokIsACliLikeTheOthers`。
 - **驗證**（2027-01-01，虛擬機，官方的 grok 1.0.122 ARM64 版接本機的假伺服器，沒有連 xAI）：登入狀態、模型清單、測試、整理、提問；額度（429）、登入還在但一直換不到憑證（401）、預設模型不能用（404）、模型名稱不對、沒登入的說明；有中文和空格、超過 260 字的資料夾一樣讀得到代號；暫存刪得掉、沒有留下程序、沒有跳出黑色視窗、`%USERPROFILE%\.grok` 沒有變；放滿外掛、hook、MCP、`.agents` 的假使用者資料夾，什麼都沒載入、沒執行（`config.toml` 的 `~` 在 Windows 也展得開）；設定頁的已登入、沒登入（按鈕開終端機跑 `grok login`）、沒安裝。還沒用真的帳號整理過。
+
+### 11.106 換畫面時先不做完整回收（D310）
+
+2027-01-01 虛擬機：同步雲端紀錄時整個 app 不見了（`0xc0000409`，事件紀錄的模組寫 `unknown`）。傾印裡兩條執行緒撞在一起：
+
+- 背景正在上傳錄音，要一塊 8 MB 的緩衝，.NET 做一次**完整回收**。完整回收會請 WinUI 把登記在案的元件走一遍（`ReferenceTrackingStarted`），這時候主執行緒照樣在跑 WinUI 自己的程式。
+- 主執行緒正好在更新畫面，把工具列舊的按鈕拆掉。錄音按鈕右邊的箭頭（`AnimatedIcon`）是 WinUI 用一個元件包著另一個元件（`PathIcon`）做的：外層的記憶體已經還了，裡面那個還沒從名單上除名。回收走到它，摸到已經還掉的記憶體，程式直接結束。
+
+這是 WinUI 的問題（用的 2.3.9 和 2026-12-31 的原始碼都一樣），包著做的內建控制項都會：`SplitButton`、`DropDownButton`、`ProgressRing`、`ProgressBar`、`Expander`、`SelectorBar`…。只有**完整回收**會走那份名單，而它幾乎都是背景執行緒要大塊記憶體時引發的（上傳、下載、轉錄、讀大檔）。機會很小，但是第一次同步很多場時，「傳完一場就更新畫面」和「傳下一場要緩衝」會一直同時發生。
+
+- **做法**：`FullCollections.Hold()`（`Shiyin.Services`）把 .NET 的回收模式換成 `LowLatency`，這段時間的完整回收降成小的，不走那份名單；放開之後照常。只是改一個欄位，沒有感覺得到的代價。包在換畫面的入口：背景的事件回到主執行緒（`AppHost.Post`、`AppHost.OnUI`、`Ui.Guard`）、主視窗的 `Refresh`、設定視窗的 `Show`、整塊重畫共用的 `RepaintFocus.Run`（對話框、編輯器、詞彙表）。
+- **最多半秒**：一直不做完整回收，別的執行緒又一直要大塊的記憶體，會把記憶體用完（放大測試真的撐爆過；這段時間記憶體不夠時 .NET 也不會先做完整回收再試，直接丟 `OutOfMemoryException`）。半秒還沒畫完就先放開。
+- 新的程式要一次換掉一堆元件時，走上面的入口就有；自己接的事件要包 `using var held = FullCollections.Hold();`。**不要自己叫 `GC.Collect`**：強制的完整回收擋不住。
+- **沒蓋到的**：C# 這邊的包裝被回收後才拆掉的元件、系統自己收掉的對話框，不在這幾個入口裡，要剛好又有另一次完整回收才會碰到；系統通知記憶體不足時 .NET 照樣會做完整回收。機會都更低。
+- **測試**：`FullCollectionsTests`（別的執行緒要大塊記憶體時平常會、這段時間不會；一層包一層；丟例外；放太久自己放開）。
+- **放大測試**：DEBUG 的 `shiyinctl gcstress <秒> [off]` 一直放上、拆掉 40 個錄音按鈕那種按鈕，拆的時候逼出完整回收；`off` 是不保護，對照用。還掉的記憶體平常內容還在，摸到了也沒事，要先讓 Windows 把它塗掉：登錄檔 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Shiyin.exe` 的 `GlobalFlag`（DWORD）設 `0x30`，測完整個機碼刪掉。
+- **驗證**（2027-01-01，虛擬機、DEBUG 版、`GlobalFlag` 開著，每次 20 秒）：不保護 6 次當掉 3 次，一次約 35 輪、拆的時候碰到 120～170 次完整回收；有保護 18 次（約 1,370 輪）都沒當，碰到 0 次。當掉的三次：`0xc0000409` 一次，兩條執行緒停的地方跟原本那次一樣；`0xc000027b` 兩次，是之後再放按鈕時 WinUI 讀不出樣板，只在不保護時出現，沒有再往下查。最終版再登入、上傳 5 次，都正常。

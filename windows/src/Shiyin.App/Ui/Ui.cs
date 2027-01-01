@@ -258,10 +258,11 @@ public static class Ui
 
     /// <summary>
     /// 計時器、UI 執行緒回呼裡的例外：WinUI 不會走 UnhandledException，直接結束程式（CoreMessagingXP 0xc000027b）。
-    /// 接住、寫進 log（同 AppHost.Post）
+    /// 接住、寫進 log（同 AppHost.Post）。裡面多半在換畫面：這時候不做完整回收（FullCollections）
     /// </summary>
     public static void Guard(Action action)
     {
+        using var held = Services.FullCollections.Hold();
         try { action(); }
         catch (Exception e) { Services.Log.Error($"ui callback failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
     }
