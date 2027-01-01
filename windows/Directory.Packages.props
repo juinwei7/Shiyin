@@ -14,7 +14,7 @@
     <PackageVersion Include="NAudio.Wasapi" Version="3.3.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
-    <PackageVersion Include="OpenccNetLib" Version="1.7.0" />
+    <PackageVersion Include="OpenccNetLib" Version="1.7.1" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="WinUIEx" Version="2.9.3" />

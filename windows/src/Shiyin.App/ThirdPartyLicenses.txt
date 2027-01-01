@@ -14,7 +14,7 @@ Shiyin for Windows uses the following software. Their license terms follow, verb
 - WinUIEx 2.9.3 (MIT) https://github.com/dotMorten/WinUIEx
 - ZstdSharp 0.8.8 (MIT) https://github.com/oleg-st/ZstdSharp
 - PdfPig 0.1.16 (Apache-2.0) https://github.com/UglyToad/PdfPig
-- OpenccNet 1.7.0 (MIT) https://github.com/laisuk/OpenccNet, with OpenCC dictionaries (Apache-2.0) https://github.com/BYVoid/OpenCC
+- OpenccNet 1.7.1 (MIT) https://github.com/laisuk/OpenccNet, with OpenCC dictionaries (Apache-2.0) https://github.com/BYVoid/OpenCC
 - Microsoft Edge WebView2 SDK 1.0.4258.31 (Microsoft) https://aka.ms/webview2
 - Windows App SDK (Base 2.0.4, Foundation 2.3.12, InteractiveExperiences 2.1.9, Runtime 2.5.1, WinUI 2.3.9) (Microsoft) https://github.com/microsoft/WindowsAppSDK
 
@@ -8519,7 +8519,7 @@ CMaps for PDF Fonts (http://opensource.adobe.com/wiki/display/cmap/Downloads)
 
 
 ================================================================================
-OpenccNet 1.7.0: LICENSE
+OpenccNet 1.7.1: LICENSE
 ================================================================================
 
 MIT License
@@ -8546,7 +8546,7 @@ SOFTWARE.
 
 
 ================================================================================
-OpenccNet 1.7.0: dicts/LICENSE.txt (OpenCC)
+OpenccNet 1.7.1: dicts/LICENSE.txt (OpenCC)
 ================================================================================
 
 Apache License

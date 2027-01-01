@@ -57,7 +57,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 穩定期（2026-12-08 使用者選：接下來 1～2 版只修 bug、補回歸測試）
 
-- [ ] **PK1 Windows 的 `System.Formats.Cbor` 升到 8.0.2**（下次更新套件時一起）：`OpenccNetLib` 帶進來的 8.0.0 有 CVE-2026-118747（中度，阻斷服務，GHSA-vmv3-wvjp-wqpj）。只用來讀套件自己的字典、不讀外面來的資料，使用者碰不到，不用為它發版。`Shiyin.Engines` 加 `PackageReference` 指定 8.0.2、重產授權條款。驗證：`dotnet list package --vulnerable --include-transitive` 沒有列出來，簡繁轉換的測試照樣過。
 - [ ] **RG1 Windows 回歸測試腳本**：同 design §130 的步驟，在虛擬機用 `ctl.sh`、`uia.sh` 走一遍，查資料庫和 state。驗證：連跑兩次全過、跑完虛擬機的測試資料清乾淨。
 - [~] **PF2 逐字稿捲動**（R20.3.4、design §141、GitHub #66）：找到主因（滑鼠停在內容上捲時整個視窗一直重新排版）、修好、量過。還差使用者用真的觸控板在長會議的逐字稿、紀錄、側欄捲一次：順、捲動中不出現「⋯」、停下來出現在游標底下那一列。
 - [ ] **RG2 Mac 回歸測試補涵蓋**：編輯會議資訊（真的表單）、「+N」選單、段落拷貝（右鍵）、匯出 PDF／Word、會議連結。驗證：`scripts/dev/smoke.sh` 全過、不碰使用者的資料和設定。
