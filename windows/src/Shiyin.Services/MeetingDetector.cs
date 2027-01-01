@@ -10,8 +10,8 @@ public interface IMicrophoneUsage
 }
 
 /// <summary>
-/// 偵測線上會議（M§21.7、R19.4、D31，同 Mac 的 MeetingDetector）：已知的會議 app 開始用麥克風、拾音沒在錄音時提醒開始；
-/// 錄音期間用過麥克風的會議 app 都停了，提醒停止。只提醒，不自動開始或停止
+/// 偵測線上會議（M§21.7、M§153、R19.4、R184，同 Mac 的 MeetingDetector）：每 2 秒看哪些會議 app 在用麥克風，交給 MeetingCalls 判斷；
+/// 要提醒、要自動開始、會議好像結束了，都交給 App
 /// </summary>
 public sealed class MeetingDetector
 {
@@ -20,8 +20,13 @@ public sealed class MeetingDetector
     public abstract record Prompt(MeetingApp App)
     {
         public sealed record Start(MeetingApp App) : Prompt(App);
+        /// <summary>設定是自動開始（R184）：倒數完開始錄</summary>
+        public sealed record AutoStart(MeetingApp App) : Prompt(App);
         public sealed record Stop(MeetingApp App) : Prompt(App);
     }
+
+    /// <summary>偵測到線上會議時（R184.1）</summary>
+    public enum Mode { Remind, Auto, Off }
 
     /// <summary>已知的會議 app（確切名稱待 T-W8 在真的電腦上確認）</summary>
     public static readonly Dictionary<string, string> MeetingApps = new()
@@ -44,18 +49,16 @@ public sealed class MeetingDetector
     readonly AppSettings settings;
     readonly Func<DateTime> clock;
     readonly object gate = new();
-    readonly Dictionary<string, DateTime> activeSince = [];
-    readonly Dictionary<string, DateTime> inactiveSince = [];
-    readonly HashSet<string> promptedThisCall = [];
-    readonly HashSet<string> usedDuringRecording = [];
-    bool stopPrompted;
+    readonly MeetingCalls calls = new();
     Timer? timer;
 
     /// <summary>要提醒時（AppController 決定用通知還是小視窗）。在背景執行緒觸發</summary>
     public event Action<Prompt>? Prompted;
+    /// <summary>自動開始這場錄音的 app 不到 1 分鐘就不用麥克風了（R184.4）。在背景執行緒觸發，排在同一次的 Prompted 前面</summary>
+    public event Action<MeetingApp>? Brief;
     public Func<bool> IsRecording { get; set; } = () => false;
-    /// <summary>現在有會議 app 在用麥克風（R95：倒數完時會議又開始了就不停止，同 Mac 的 meetingAppActive）</summary>
-    public bool MeetingAppActive { get { lock (gate) return activeSince.Count > 0; } }
+    /// <summary>現在有會議 app 在用麥克風（R95：倒數時會議又開始了就不停止，同 Mac 的 meetingAppActive）</summary>
+    public bool MeetingAppActive { get { lock (gate) return calls.Active; } }
     /// <summary>DEBUG 的 meetingapp：模擬某個 app 開始、停止用麥克風</summary>
     public Dictionary<string, bool> Simulated { get; } = [];
 
@@ -65,7 +68,18 @@ public sealed class MeetingDetector
         this.clock = clock ?? (() => DateTime.UtcNow);
     }
 
-    public bool Enabled => settings.MeetingDetection;
+    /// <summary>存兩個鍵（M§153.1）：舊版讀到「自動」時是「提醒我」</summary>
+    public static Mode ModeOf(bool detects, bool autoRecords) => !detects ? Mode.Off : autoRecords ? Mode.Auto : Mode.Remind;
+    public Mode Setting => ModeOf(settings.MeetingDetection, settings.MeetingAutoRecord);
+
+    /// <summary>自動開始錄，還是用問的（R184.3、R184.7）：瀏覽器用麥克風不一定是在開會；這次通話錄過一段、自己停掉的不能又開始</summary>
+    public static bool StartsItself(string id, bool recorded, Mode mode) => mode == Mode.Auto && !recorded && MeetingApps.ContainsKey(id);
+
+    /// <summary>現在正在用麥克風（倒數時每 0.5 秒看一次）</summary>
+    public bool IsUsing(string id) { lock (gate) return calls.IsUsing(id); }
+    /// <summary>因為這個 app 開會才開始錄的（按了提醒、自動開始，M§153.2）</summary>
+    public void StartedRecording(string id, bool automatically) { lock (gate) calls.StartedRecording(id, automatically); }
+    public void Forget(string id) { lock (gate) calls.Forget(id); }
     public List<string> Muted => settings.StringList(MutedKey);
 
     public void Mute(string id)
@@ -97,58 +111,28 @@ public sealed class MeetingDetector
 
     public void Tick()
     {
-        var prompts = new List<Prompt>();
-        lock (gate)
+        List<MeetingCalls.Event> events;
+        var mode = Setting;
+        lock (gate) events = calls.Update(clock(), mode == Mode.Off ? new HashSet<string>() : Current(), IsRecording(), Muted.ToHashSet());
+        foreach (var e in events)
         {
-            var now = clock();
-            var recording = IsRecording();
-            var using_ = Enabled ? Current() : [];
-            var muted = Muted;
-            foreach (var app in activeSince.Keys.Union(using_).ToList())
+            var app = new MeetingApp(e.App, DisplayName(e.App));
+            switch (e)
             {
-                if (using_.Contains(app))
-                {
-                    inactiveSince.Remove(app);
-                    activeSince.TryAdd(app, now);
-                    if (recording) usedDuringRecording.Add(app);
-                    // 持續用麥克風 5 秒、這次通話還沒提醒過、沒有選「不要再提醒」
-                    if (!recording && !promptedThisCall.Contains(app) && !muted.Contains(app) && now - activeSince[app] >= TimeSpan.FromSeconds(5))
-                    {
-                        promptedThisCall.Add(app);
-                        Log.Info($"meeting app started using the microphone: {app}");
-                        prompts.Add(new Prompt.Start(new MeetingApp(app, DisplayName(app))));
-                    }
-                }
-                else
-                {
-                    // 停止用麥克風 10 秒才算這次通話結束
-                    inactiveSince.TryAdd(app, now);
-                    if (now - inactiveSince[app] >= TimeSpan.FromSeconds(10))
-                    {
-                        activeSince.Remove(app);
-                        inactiveSince.Remove(app);
-                        promptedThisCall.Remove(app);
-                    }
-                }
-            }
-            if (recording)
-            {
-                // 錄音期間用過麥克風的會議 app 都停了 10 秒：會議好像結束了
-                if (!stopPrompted && usedDuringRecording.Count > 0 && usedDuringRecording.All(a => !activeSince.ContainsKey(a)))
-                {
-                    stopPrompted = true;
-                    var any = usedDuringRecording.Order(StringComparer.Ordinal).First();
+                case MeetingCalls.Event.Start { Recorded: var recorded }:
+                    Log.Info($"meeting app started using the microphone: {e.App}");
+                    Prompted?.Invoke(StartsItself(e.App, recorded, mode) ? new Prompt.AutoStart(app) : new Prompt.Start(app));
+                    break;
+                case MeetingCalls.Event.Brief:
+                    Log.Info($"meeting app used the microphone for less than a minute: {e.App}");
+                    Brief?.Invoke(app);
+                    break;
+                case MeetingCalls.Event.Stop:
                     Log.Info("meeting apps stopped using the microphone");
-                    prompts.Add(new Prompt.Stop(new MeetingApp(any, DisplayName(any))));
-                }
-            }
-            else
-            {
-                usedDuringRecording.Clear();
-                stopPrompted = false;
+                    Prompted?.Invoke(new Prompt.Stop(app));
+                    break;
             }
         }
-        foreach (var p in prompts) Prompted?.Invoke(p);
     }
 
     HashSet<string> Current()

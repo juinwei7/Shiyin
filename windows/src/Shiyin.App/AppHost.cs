@@ -50,6 +50,8 @@ public sealed class AppHost
     public MeetingDetector Detector { get; }
     /// <summary>會議結束時倒數自動停止錄音（R95、design-windows §11.28）</summary>
     public MeetingEndCountdown MeetingEnd { get; }
+    /// <summary>偵測到開會、自動開始錄音的倒數（R184、M§153.3）</summary>
+    public MeetingStartCountdown MeetingStart { get; }
     public GlobalHotKeys HotKeys { get; }
     public Updater? Updater { get; }
     public VelopackUpdates? Updates { get; }
@@ -199,12 +201,12 @@ public sealed class AppHost
         // 動態（R146、D234）：存在 SHIYIN_HOME，不進資料庫
         Activity = new ActivityLog(Path.Combine(Paths.Home, "activity.json"));
         Announcements = new Announcements(Enterprise, Activity);
+        Detector = new MeetingDetector(new ConsentStoreMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
         Controller = new AppController(Db, Settings, Paths, Models, Runner, Recorder, Decoder, new ExportPlatform(this), Version)
         {
-            Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise, Activity = Activity,
+            Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise, Activity = Activity, Detector = Detector,
         };
         Cloud = new CloudRecords(Controller, Enterprise, Compressor);
-        Detector = new MeetingDetector(new ConsentStoreMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
         // 會議結束的倒數（R95）：時間到時停止錄音，通知「會議結束，已自動停止錄音」（內文是會議標題，停止前先拿）
         MeetingEnd = new MeetingEndCountdown(() => Recorder.IsRecording ? Recorder.MeetingId : null, () => Detector.MeetingAppActive, id =>
         {
@@ -214,8 +216,11 @@ public sealed class AppHost
             Recorder.Stop();
             Post(() => Notifier.MeetingEndStopped(id, title));
         });
-        // DEBUG 用 --set meetingEndCountdownSeconds=8 縮短（同 Mac 的 -meetingEndCountdownSeconds）
-        if (Debug && int.TryParse(Settings.String("meetingEndCountdownSeconds"), out var countdown) && countdown > 0) MeetingEnd.Seconds = countdown;
+        MeetingStart = new MeetingStartCountdown(Detector, () => Recorder.IsRecording, app => Post(() => Controller.StartRecording(null, app.Id, automatic: true)));
+        // DEBUG 用 --set meetingEndCountdownSeconds=8、meetingStartCountdownSeconds=20 改（同 Mac 的 -meetingEndCountdownSeconds、-meetingStartCountdownSeconds）
+        int Countdown(string key, int seconds) => Debug && int.TryParse(Settings.String(key), out var changed) && changed > 0 ? changed : seconds;
+        MeetingEnd.Seconds = Countdown("meetingEndCountdownSeconds", MeetingEnd.Seconds);
+        MeetingStart.Seconds = Countdown("meetingStartCountdownSeconds", MeetingStart.Seconds);
         HotKeys = new GlobalHotKeys();
         Ask = new AskService(Db, Settings, Llm) { Usage = Usage };
         Notifier = new Notifier(this);
@@ -371,6 +376,10 @@ public sealed class AppHost
         // AI 工具（本地 MCP）改了資料庫（M§133.4、design-windows §11.80）：shiyin-mcp.exe 寫完叫醒這個事件，回 UI 執行緒重新載入
         mcpChanged = Shiyin.Services.Mcp.McpChangeNotice.Observe(Paths.Home, () => Post(Controller.ExternalChange));
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
+        // 自動開始的那場不到 1 分鐘（R184.4）：先停掉，同一次的「會議好像結束了」排在後面、看到沒在錄就不顯示
+        Detector.Brief += app => Post(() => Controller.DiscardBrief(app.Name));
+        // 自己開始錄了：自動開始的倒數不用了
+        Recorder.Started += MeetingStart.Cancel;
         Detector.Start();
         HotKeys.Pressed += key => Post(() =>
         {

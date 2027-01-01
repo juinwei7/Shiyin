@@ -101,6 +101,8 @@ public sealed partial class MainWindow : Window
     /// 在別的 app 時背景重建清單，WinUI 會自己給焦點、來一次 Activated，看它的話之後的提醒都不送（2026-12-30 虛擬機）
     /// </summary>
     public bool IsForeground => Reuse.IsForeground(this);
+    /// <summary>自動開始錄之前在看哪一場（R184.4）</summary>
+    long? beforeAutomatic;
     bool updatingSelection;
 
     public MainWindow(AppHost host)
@@ -233,6 +235,17 @@ public sealed partial class MainWindow : Window
         // 撤回同意後按「重新下載」（R156.3）：打開「從網址匯入」重新同意，按「匯入」重新下載那一場
         host.Controller.DownloadNeedsConsent += (id, url) => host.Post(() => ShowLinkImport(url, id));
         host.Controller.Reveal += id => host.Post(() => Reveal(id));
+        // 偵測到開會、自己開始錄了（R184、M§153.3）：切到那一場，但不把視窗叫出來（人在會議裡）；正在用主視窗（可能打字打到一半）就不換
+        host.Controller.StartedAutomatically += id => host.Post(() =>
+        {
+            beforeAutomatic = State.Selection;
+            if (!IsForeground) State.Reveal(id);
+        });
+        // 不到 1 分鐘就結束、放到垃圾桶了（M§153.4）：還停在那一場的話回到原本看的
+        host.Controller.Discarded += id => host.Post(() =>
+        {
+            if (State.Selection == id) State.Select(State.Meetings.Any(m => m.Id == beforeAutomatic) ? beforeAutomatic : null);
+        });
         // 再找不確定的地方找到了（M§88）：選取中的那場展開待確認（紀錄存檔後畫面會跟著重畫）
         host.Controller.MoreReviewFound += (id, count) => host.Post(() => { if (count > 0 && State.Selection == id) State.ReviewExpanded = true; });
         // 檢查可能聽錯的字做完、失敗（GitHub #60，同 Mac）：輔助工作不發通知，正在看這場時才說

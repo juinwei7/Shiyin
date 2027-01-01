@@ -719,7 +719,9 @@ public static partial class ControlPipe
                 return Ok;
             // 錄音島（design-windows §11.21、M§57.3）：island hover on|off（等於滑鼠移上去、移開）；meetingaction <later|mute|start|continue|stop>（按島上偵測會議的按鈕）
             case "island" when args.Length > 2 && args[1] == "hover": app.Island?.SetHover(args[2] == "on"); return Ok;
-            case "meetingaction" when args.Length > 1: app.Island?.Perform(args[1]); return Ok;
+            case "meetingaction" when args.Length > 1:
+                if (app.PromptWindow is { } small) small.Perform(args[1]); else app.Island?.Perform(args[1]);
+                return Ok;
             case "rediarize" when args.Length > 2 && long.TryParse(args[1], out var meeting):
                 host.Controller.Rediarize(meeting, int.TryParse(args[2], out var n) ? n : null);
                 return Ok;
@@ -910,6 +912,18 @@ public static partial class ControlPipe
             ["folderRuleDialog"] = Dialogs.EditingFolderRule is long editing ? main?.State.FolderName(editing) : null,
             // 會議結束的倒數（R95、M§69）：剩幾秒，沒在倒數是 -1（同 Mac 的 meetingprompts 的 countdown）
             ["meetingEndCountdown"] = host.MeetingEnd.Remaining(DateTime.UtcNow),
+            // 自動開始錄的倒數（R184、M§153.3）；現在的提醒：哪一種、哪個 app、按鈕，在島上還是右下角的小視窗
+            ["meetingStartCountdown"] = host.MeetingStart.Remaining(DateTime.UtcNow),
+            ["meetingPrompt"] = (App.Current.PromptWindow?.Shown ?? App.Current.Island?.Prompt) is { } asking ? new JsonObject
+            {
+                ["kind"] = asking.Prompt switch
+                {
+                    MeetingDetector.Prompt.Start => "start", MeetingDetector.Prompt.AutoStart => "auto", MeetingDetector.Prompt.Stop => "stop", _ => "stoptimer",
+                },
+                ["app"] = asking.Prompt?.App.Id, ["text"] = asking.Text, ["window"] = App.Current.PromptWindow is not null,
+                ["actions"] = new JsonArray([.. asking.Actions.Select(a => (JsonNode)a.Id)]),
+            } : null,
+            ["meetingMuted"] = new JsonArray([.. host.Detector.Muted.Select(x => (JsonNode)x)]),
             ["reviewInline"] = main?.ReviewDraft.Expanded?.ToString(),
             // 會議的參考文件（M§39.7）：選取中的會議
             ["documents"] = new JsonArray([.. (main?.State.Detail?.Documents ?? []).Select(d =>
@@ -955,7 +969,7 @@ public static partial class ControlPipe
             {
                 ["enabled"] = island.Enabled, ["visible"] = island.AppWindow.IsVisible, ["mode"] = island.Mode,
                 ["frame"] = new JsonArray(island.Frame.X, island.Frame.Y, island.Frame.W, island.Frame.H),
-                ["hintKey"] = island.HintKey ?? "", ["prompt"] = island.Prompt?.Message ?? "", ["promptText"] = island.PromptText ?? "",
+                ["hintKey"] = island.HintKey ?? "", ["prompt"] = island.Prompt?.Message ?? "", ["promptText"] = island.Prompt?.Text ?? "",
                 ["actions"] = new JsonArray([.. (island.Prompt?.Actions ?? []).Select(a => (JsonNode)a.Id)]),
             } : null,
             // 人物頁（M§60.2）

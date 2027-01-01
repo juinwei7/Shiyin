@@ -3,7 +3,7 @@ namespace Shiyin.Services;
 /// <summary>
 /// 會議結束時倒數自動停止錄音（R95、M§69、design-windows §11.28；同 Mac 的 AppModel.startMeetingEndCountdown）：
 /// 偵測到會議 app 停止用麥克風（MeetingDetector 的 Stop 提醒）、設定開著時開始倒數，每秒看一次：
-/// 錄音停了或換了一場（按了停止、別的原因）就收起；時間到還在錄同一場、會議 app 沒有又開始用麥克風，就停止並轉錄。
+/// 錄音停了或換了一場（按了停止、別的原因）、會議 app 又開始用麥克風（斷線又連回來，R184.8）就收起；時間到就停止並轉錄。
 /// 「繼續錄」「停止並轉錄」（島、小視窗、通知的按鈕）都取消倒數
 /// </summary>
 public sealed class MeetingEndCountdown(Func<long?> recordingMeeting, Func<bool> meetingAppActive, Action<long> stop)
@@ -22,7 +22,7 @@ public sealed class MeetingEndCountdown(Func<long?> recordingMeeting, Func<bool>
     public DateTime? Deadline { get { lock (gate) return deadline; } }
     public bool Active => Deadline is not null;
 
-    /// <summary>倒數收起了（時間到、錄音先停了）：島、小視窗上的提醒跟著收起。在計時器的執行緒觸發</summary>
+    /// <summary>倒數收起了（時間到、錄音先停了、會議還在）：島、小視窗上的提醒跟著收起。在計時器的執行緒觸發</summary>
     public event Action? Ended;
 
     /// <summary>剩幾秒（無條件進位，同 Mac 的 TimelineView）；沒在倒數是 -1</summary>
@@ -63,13 +63,12 @@ public sealed class MeetingEndCountdown(Func<long?> recordingMeeting, Func<bool>
         lock (gate)
         {
             if (deadline is not DateTime d || meetingId is not long id) return;
-            // 錄音已經停了（按了停止、別的原因）或換了一場：收起倒數
-            if (recordingMeeting() != id) Close();
+            // 錄音已經停了（按了停止、別的原因）或換了一場、會議其實還在：收起倒數
+            if (recordingMeeting() != id || meetingAppActive()) Close();
             else if (now >= d)
             {
                 Close();
-                // 時間到時會議 app 又開始用麥克風（會議其實還在）：不停
-                if (!meetingAppActive()) stopping = id;
+                stopping = id;
             }
             else return;
         }

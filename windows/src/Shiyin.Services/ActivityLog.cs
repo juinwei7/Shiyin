@@ -76,7 +76,7 @@ public sealed partial class ActivityLog
 
     // MARK: 這台的事
 
-    /// <summary>錄音存好、排了轉錄（reason：idle、timer、meetingEnd 是自動停止的原因）</summary>
+    /// <summary>錄音存好、排了轉錄（reason：idle、timer、meetingEnd 是自動停止的原因；brief 是太短、放到垃圾桶的，沒有排轉錄）</summary>
     public void Recorded(long meetingId, string title, string? reason) =>
         Add(new Item(NewId(), Kind.Recorded, Now()) { MeetingId = meetingId, Title = title, Detail = reason });
 
@@ -378,6 +378,7 @@ public sealed partial class ActivityLog
                     "idle" => L.T("30 分鐘沒有人說話，已自動停止"),
                     "timer" => L.T("已到設定的時間，自動停止"),
                     "meetingEnd" => L.T("會議結束，已自動停止"),
+                    "brief" => L.T("不到 1 分鐘就結束了，已移到垃圾桶"),   // 自動開始的（R184.4）
                     _ => null,
                 };
                 return (L.T("錄音完成"), reason is null ? detail : detail + "\n" + reason);

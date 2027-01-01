@@ -31,7 +31,10 @@ public sealed class AppSettings
     public const string TranscriptionEngineKey = "transcriptionEngine";
     public const string DefaultMeetingLanguageKey = "defaultMeetingLanguage";
     public const string VoiceprintsKey = "voiceprints";
+    /// <summary>偵測到線上會議時：false 是「不用管」（M§153.1）</summary>
     public const string MeetingDetectionKey = "meetingDetection";
+    /// <summary>true 是「自動開始錄音」（R184），預設關</summary>
+    public const string MeetingAutoRecordKey = "meetingAutoRecord";
     public const string BookmarkHotKeyKey = "bookmarkHotKey";
     /// <summary>錄音中 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（R116.6）：同 Mac 的 micHotKey</summary>
     public const string MicHotKeyKey = "micHotKey";
@@ -453,7 +456,9 @@ public sealed class AppSettings
     public string DefaultTemplate => String(DefaultTemplateKey) ?? "general";
     public bool GlobalHotKey => Flag(GlobalHotKeyKey, true);
     public bool Voiceprints => Flag(VoiceprintsKey, true);
+    /// <summary>偵測到線上會議時提醒、自動開始錄音（R184.1，讀 MeetingDetector.Setting）</summary>
     public bool MeetingDetection => Flag(MeetingDetectionKey, true);
+    public bool MeetingAutoRecord => Flag(MeetingAutoRecordKey, false);
     /// <summary>在螢幕上方顯示錄音島（M§57、R81.8）</summary>
     public bool RecordingIsland => Flag(RecordingIslandKey, true);
     /// <summary>會議結束時倒數 60 秒自動停止錄音（R95.2）</summary>

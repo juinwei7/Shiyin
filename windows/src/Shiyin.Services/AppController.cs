@@ -64,6 +64,8 @@ public sealed partial class AppController
     public UsageStats? Usage { get; init; }
     /// <summary>動態（R146、M§123.1）：錄音存好時寫「錄音完成」；沒給（測試）就不寫</summary>
     public ActivityLog? Activity { get; init; }
+    /// <summary>偵測會議（R184）：因為會議 app 在開會才開始錄的要告訴它；沒給（測試）就不說</summary>
+    public MeetingDetector? Detector { get; init; }
     /// <summary>因為會議結束而自動停止的那場（R95）：AppHost 停止錄音前設，錄音存好時動態寫原因 meetingEnd（同 Mac 的 meetingEndStopped）</summary>
     public long? MeetingEndStopped { get; set; }
     readonly IAudioDecoder decoder;
@@ -83,6 +85,10 @@ public sealed partial class AppController
     public event Action? ExternalChanged;
     /// <summary>要顯示這場會議（匯入完、錄音開始、點了通知）</summary>
     public event Action<long>? Reveal;
+    /// <summary>偵測到開會、自己開始錄了（R184）：使用者正在用主視窗時不換畫面</summary>
+    public event Action<long>? StartedAutomatically;
+    /// <summary>自動開始的那場不到 1 分鐘就結束，放到垃圾桶了（R184.4）：還停在那一場的話回到原本看的。排在 Changed 前面</summary>
+    public event Action<long>? Discarded;
     /// <summary>一次還原了好幾場（R88、M§62）：回到會議列表、選取那幾場</summary>
     public event Action<IReadOnlyList<long>>? RevealMany;
     /// <summary>要換掉、刪掉這場會議的錄音檔（編輯會議、分成兩場、還原、永久刪除）：畫面先停止播放、放掉檔案。在呼叫的執行緒上同步觸發</summary>

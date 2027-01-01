@@ -1918,9 +1918,11 @@ public sealed class ServicesTests : IDisposable
         Assert.Equal(1, ended);
         Assert.False(countdown.Active);
         Assert.Equal(-1, countdown.Remaining(t0));
-        // 會議 app 又開始用麥克風：時間到也不停，倒數照樣收起
+        // 會議 app 又開始用麥克風（斷線又連回來，R184.8）：馬上收起，不停
         countdown.Start(t0);
         active = true;
+        countdown.Tick(t0.AddSeconds(3));
+        Assert.False(countdown.Active);
         countdown.Tick(t0.AddSeconds(61));
         Assert.Single(stopped);
         Assert.Equal(2, ended);

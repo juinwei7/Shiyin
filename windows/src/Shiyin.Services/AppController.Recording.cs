@@ -11,30 +11,65 @@ public sealed partial class AppController
 {
     // MARK: 錄音（R1、R2）
 
-    /// <summary>開始錄音：建一場會議、開始錄。回傳會議 id（沒開始回傳 null）</summary>
-    public long? StartRecording(long? folder)
+    /// <summary>自動開始的那一場（R184、M§153.4）；Brief：哪個 app 不到 1 分鐘就不用麥克風了，存檔時放到垃圾桶</summary>
+    (long Id, string? Brief)? automaticRecording;
+
+    /// <summary>
+    /// 開始錄音：建一場會議、開始錄。回傳會議 id（沒開始回傳 null）。
+    /// app：因為這個會議 app 在開會才開始的（按了提醒的「開始錄音」「馬上開始」、倒數完，R184）；automatic：倒數完自己開始的
+    /// </summary>
+    public long? StartRecording(long? folder, string? app = null, bool automatic = false)
     {
         if (Recorder.IsRecording) return null;
         var now = DateTime.Now;
+        // 會議 app 開會時開始的：只錄麥克風的話，戴耳機就沒有對方的聲音（R184.6）；設定不動
+        var source = app is not null && Settings.RecordSource == "mic" ? "both" : Settings.RecordSource;
         try
         {
             var meeting = Db.InsertMeeting(new Meeting
             {
                 MeetingDate = DateText.String(DateOnly.FromDateTime(now)),
                 SourceFilename = L.F("錄音 %@", now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)),
-                TemplateId = Settings.DefaultTemplate, Source = "recording", Channels = Settings.RecordSource, FolderId = folder,
+                TemplateId = Settings.DefaultTemplate, Source = "recording", Channels = source, FolderId = folder,
                 Language = Settings.DefaultMeetingLanguage.Code(),
             }, null);
-            Recorder.Start(meeting.Id!.Value, meeting.MeetingLanguage);
+            var id = meeting.Id!.Value;
+            automaticRecording = automatic ? (id, null) : null;
+            StartRecorder(id, meeting.MeetingLanguage, source);
+            if (app is not null) Detector?.StartedRecording(app, automatic);
             Changed?.Invoke(null);
-            Reveal?.Invoke(meeting.Id!.Value);
-            return meeting.Id;
+            if (automatic) StartedAutomatically?.Invoke(id); else Reveal?.Invoke(id);
+            return id;
         }
         catch (Microsoft.Data.Sqlite.SqliteException e)
         {
             Error?.Invoke(L.F("沒辦法開始錄音：%@", e.Message));
             return null;
         }
+    }
+
+    void StartRecorder(long id, MeetingLanguage language, string source)
+    {
+#if DEBUG
+        // --set debugRecordFile=<音檔>：開始錄音改用模擬錄音（同 Mac 的 -debugRecordFile；虛擬機沒有音效裝置）
+        if (Settings.String("debugRecordFile") is { Length: > 0 } file)
+        {
+            Recorder.StartSimulated(id, file, 1, source == "both", language, decoder);
+            return;
+        }
+#endif
+        Recorder.Start(id, language, source);
+    }
+
+    /// <summary>
+    /// 自動開始的那場不到 1 分鐘就結束了（語音訊息、試麥克風；R184.4、M§153.4）：停止、放到垃圾桶、不轉錄。
+    /// 使用者動過的（標記、筆記、截圖…）不丟，照平常的「會議好像結束了」
+    /// </summary>
+    public void DiscardBrief(string app)
+    {
+        if (automaticRecording is not { } started || !Recorder.IsRecording || Recorder.MeetingId != started.Id || !Db.IsUntouchedRecording(started.Id)) return;
+        automaticRecording = (started.Id, app);
+        Recorder.Stop();
     }
 
     /// <summary>DEBUG：用音訊檔模擬錄音（record-sim）</summary>
@@ -64,6 +99,8 @@ public sealed partial class AppController
         // 會議結束的倒數停的（動態寫原因，M§123.1）：用過就清掉
         var meetingEnded = MeetingEndStopped == result.MeetingId;
         MeetingEndStopped = null;
+        var brief = automaticRecording is { } automatic && automatic.Id == result.MeetingId ? automatic.Brief : null;
+        automaticRecording = null;
         try
         {
             if (result.Error is not null)
@@ -93,6 +130,16 @@ public sealed partial class AppController
                 meeting.AudioFile = Path.GetFileName(destination);
                 if (result.Duration > 0) meeting.DurationSeconds = (int)Math.Round(result.Duration, MidpointRounding.AwayFromZero);
                 Db.UpdateMeeting(meeting);
+                // 自動開始、不到 1 分鐘就結束的（R184.4）：錄音檔接好了，放到垃圾桶，不轉錄、不算進統計
+                if (brief is not null)
+                {
+                    Db.SetTrashed(result.MeetingId, true);
+                    Activity?.Recorded(result.MeetingId, meeting.DisplayTitle, "brief");
+                    Discarded?.Invoke(result.MeetingId);
+                    Changed?.Invoke(null);
+                    Notice?.Invoke(L.F("%@ 用麥克風不到 1 分鐘，這段錄音放到垃圾桶了", brief));
+                    return;
+                }
                 // 沒人說話太久而自動停止：只轉錄到最後說話後 15 秒（M§35.3、R48.3）
                 var until = result.IdleSince is double since && since + 15 < result.Duration ? since + 15 : (double?)null;
                 Db.Enqueue(result.MeetingId, JobKind.Transcribe, until is double u ? JobRunner.Encode(new TranscribePayload(u)) : null);

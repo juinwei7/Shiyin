@@ -64,14 +64,15 @@ public sealed partial class AppTests : IDisposable
         writer.Write([Enumerable.Range(0, count).Select(i => 0.1f * MathF.Sin(i * 0.05f)).ToArray()], count);
     }
 
-    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null, ISpeechEngines? engines = null, IAudioCompressor? compressor = null)
+    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null, ISpeechEngines? engines = null, IAudioCompressor? compressor = null,
+        MeetingDetector? detector = null, UsageStats? usage = null)
     {
         var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
         var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), engines ?? new NoEngines(), compressor ?? new NoCompressor(), NoPower.Instance);
         recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
-        return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0") { Activity = activity };
+        return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0") { Activity = activity, Detector = detector, Usage = usage };
     }
 
     /// <summary>按了取消還停不下來的引擎（正在載入模型）：放開 Release 才結束</summary>
@@ -421,6 +422,103 @@ public sealed partial class AppTests : IDisposable
         recorder.Stop();
         Assert.Equal((endedId, "meetingEnd"), (activity.Items[0].MeetingId!.Value, activity.Items[0].Detail!));
         Assert.Null(controller.MeetingEndStopped);
+    }
+
+    /// <summary>
+    /// 偵測到開會、自動開始的錄音（R184.4～R184.6、M§153.3、§153.4）：兩邊都錄、不搶畫面；不到 1 分鐘就結束的放到垃圾桶、不轉錄、不算進統計；
+    /// 使用者動過的、按了按鈕開始的不丟
+    /// </summary>
+    [Fact]
+    public async Task AutomaticRecordings()
+    {
+        var source = Path.Combine(home.Path, "src.wav");
+        WriteWav(source, 30);
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["recordSource"] = "mic", ["debugRecordFile"] = source });
+        var activity = new ActivityLog(Path.Combine(home.Path, "activity.json"));
+        var usage = new UsageStats(paths.Usage, settings, http, () => new UsageStats.AppInfo("4.1.0", "", "", "zh-Hant")) { Url = "http://127.0.0.1:9/v1/usage" };
+        var microphone = new FakeUsage();
+        var detector = new MeetingDetector(microphone, settings);
+        var controller = Controller(settings, out var recorder, activity, detector: detector, usage: usage);
+        detector.IsRecording = () => recorder.IsRecording;
+        List<long> revealed = [], started = [], discarded = [];
+        var notices = new List<string>();
+        controller.Reveal += revealed.Add;
+        controller.StartedAutomatically += started.Add;
+        controller.Discarded += discarded.Add;
+        controller.Notice += notices.Add;
+        int Recorded() => (int)JsonNode.Parse(usage.PreviewJson())!["usage"]!["meetingsRecorded"]!;
+
+        // 自動開始：設定是只錄麥克風，這場兩邊都錄；不叫主視窗出來
+        microphone.Apps.Add("line.exe");
+        detector.Tick();
+        var id = controller.StartRecording(null, "line.exe", automatic: true)!.Value;
+        Assert.Equal(("both", "both", "mic"), (db.Meeting(id)!.Channels, recorder.Source, settings.RecordSource));
+        Assert.Equal((0, id), (revealed.Count, Assert.Single(started)));
+        await Eventually(() => recorder.Elapsed >= 0.8, 10);
+        // 別場（已經不是正在錄的）的不算
+        controller.DiscardBrief("LINE");
+        Assert.False(recorder.IsRecording);
+        var meeting = db.Meeting(id)!;
+        Assert.NotNull(meeting.DeletedAt);
+        Assert.True(File.Exists(Path.Combine(paths.Audio, $"{id}.wav")));
+        Assert.Null(db.LatestJob(id));
+        Assert.Equal((id, 0), (Assert.Single(discarded), revealed.Count));
+        Assert.Equal("LINE 用麥克風不到 1 分鐘，這段錄音放到垃圾桶了", Assert.Single(notices));
+        Assert.Equal((id, "brief"), (activity.Items[0].MeetingId!.Value, activity.Items[0].Detail));
+        Assert.EndsWith("不到 1 分鐘就結束了，已移到垃圾桶", ActivityLog.Display(activity.Items[0], meeting).Detail);
+        Assert.Equal(0, Recorded());
+
+        // 標了重點：不丟，繼續錄；之後照平常停
+        id = controller.StartRecording(null, "line.exe", automatic: true)!.Value;
+        await Eventually(() => recorder.Elapsed >= 0.8, 10);
+        db.AddBookmark(id, 0.5);
+        controller.DiscardBrief("LINE");
+        Assert.True(recorder.IsRecording);
+        recorder.Stop();
+        Assert.Null(db.Meeting(id)!.DeletedAt);
+        Assert.Equal(JobKind.Transcribe, db.LatestJob(id)!.Kind);
+        Assert.Equal(1, Recorded());
+
+        // 按了提醒的「開始錄音」、自己按的：不丟；自己按的照設定的來源
+        id = controller.StartRecording(null, "line.exe")!.Value;
+        Assert.Equal("both", db.Meeting(id)!.Channels);
+        controller.DiscardBrief("LINE");
+        Assert.True(recorder.IsRecording);
+        recorder.Stop();
+        id = controller.StartRecording(null)!.Value;
+        Assert.Equal("mic", db.Meeting(id)!.Channels);
+        controller.DiscardBrief("LINE");
+        Assert.True(recorder.IsRecording);
+        recorder.Stop();
+        Assert.Single(discarded);
+        settings.Set("recordSource", "system");
+        id = controller.StartRecording(null, "line.exe", automatic: true)!.Value;
+        Assert.Equal("system", db.Meeting(id)!.Channels);   // 只錄電腦聲音的照舊
+        recorder.Stop();
+    }
+
+    /// <summary>動過的錄音不丟（R184.4）：同 Mac 的 testUntouchedRecording</summary>
+    [Fact]
+    public void UntouchedRecording()
+    {
+        long Recording() => db.InsertMeeting(new Meeting { MeetingDate = "2026-12-31", SourceFilename = "錄音 2026-12-31 10:00", Source = "recording" }, null).Id!.Value;
+        var untouched = Recording();
+        Assert.True(db.IsUntouchedRecording(untouched));
+        db.AppendLiveSegment(untouched, 0, 2, "喂");   // 即時逐字稿是自動的，不算動過
+        Assert.True(db.IsUntouchedRecording(untouched));
+        var marked = Recording();
+        db.AddBookmark(marked, 3);
+        Assert.False(db.IsUntouchedRecording(marked));
+        var noted = Recording();
+        db.UpdateUserNotes(noted, "記得回電");
+        Assert.False(db.IsUntouchedRecording(noted));
+        var titled = Recording();
+        db.UpdateInfo(titled, title: "客戶來電");
+        Assert.False(db.IsUntouchedRecording(titled));
+        var invited = Recording();
+        db.UpdateInfo(invited, participants: "王經理");
+        Assert.False(db.IsUntouchedRecording(invited));
+        Assert.False(db.IsUntouchedRecording(99_999));   // 找不到的不能當成沒動過
     }
 
     [Fact]

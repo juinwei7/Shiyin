@@ -16,6 +16,9 @@ extension AppModel {
         // 正在倒數要開始錄了：別的 app 的「要開始錄音嗎？」不能蓋掉它
         case .start where meetingStartDeadline != nil:
             return
+        // 不到 1 分鐘的那場剛停掉、放到垃圾桶了（§153.4）：沒有在錄，不用再說會議結束
+        case .stop where !recorder.isRecording:
+            return
         // 會議好像結束了：倒數完自動停止錄音（R95、design §69）
         case .stop where AppSettings.autoStopOnMeetingEnd:
             startMeetingEndCountdown()

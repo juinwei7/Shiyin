@@ -1256,17 +1256,21 @@ public sealed class SettingsWindow : Window
 
     FrameworkElement Alerts()
     {
-        var autoStop = new Border { Child = AutoStop() };
+        // 偵測線上會議（M§21.7、M§153.1、R184.1）：存兩個鍵
+        var mode = host.Detector.Setting;
         var alerts = Ui.Column(16, Ui.Setting(
-            Ui.Toggle(L.T("偵測到線上會議時提醒錄音"), S.MeetingDetection, on =>
-            {
-                S.Set(AppSettings.MeetingDetectionKey, on);
-                autoStop.Child = AutoStop();
-            }),
-            L.T("Zoom、Teams、Webex、Google Meet 這些開始用麥克風時問你要不要錄，不會自動開始。")));
-        foreach (var app in host.Detector.Muted)
+            Ui.Combo([(MeetingDetector.Mode.Remind, L.T("提醒我")), (MeetingDetector.Mode.Auto, L.T("自動開始錄音")), (MeetingDetector.Mode.Off, L.T("不用管"))],
+                mode, picked =>
+                {
+                    S.Set(AppSettings.MeetingDetectionKey, picked != MeetingDetector.Mode.Off);
+                    S.Set(AppSettings.MeetingAutoRecordKey, picked == MeetingDetector.Mode.Auto);
+                    Show();
+                }, L.T("偵測到線上會議時")),
+            MeetingCaption(mode)));
+        // 「不用管」時沒有提醒可以恢復
+        foreach (var app in mode == MeetingDetector.Mode.Off ? [] : host.Detector.Muted)
             alerts.Children.Add(Remark(L.F("不提醒：%@", MeetingDetector.DisplayName(app)), L.T("恢復提醒"), () => { host.Detector.Unmute(app); Show(); }));
-        alerts.Children.Add(autoStop);
+        alerts.Children.Add(AutoStop());
         // 錄音島（M§57、R81.8、design-windows §11.21）
         alerts.Children.Add(Ui.Setting(Ui.Toggle(L.T("在螢幕上方顯示錄音島"), S.RecordingIsland, on => S.Set(AppSettings.RecordingIslandKey, on)),
             L.T("顯示錄音的時間和提醒，全螢幕開會時也看得到。")));
@@ -1280,6 +1284,21 @@ public sealed class SettingsWindow : Window
         alerts.Children.Add(conflicts);
         ShowConflicts();
         return alerts;
+
+        string MeetingCaption(MeetingDetector.Mode picked)
+        {
+            // 設定是只錄麥克風的人要知道這裡開始的不一樣（R184.6）
+            var both = S.RecordSource == "mic"
+                ? MeetingLanguages.Ui("會連電腦聲音一起錄，才有對方的聲音。", " Computer audio is included, so you can hear the others.") : "";
+            return picked switch
+            {
+                MeetingDetector.Mode.Remind => L.T("Zoom、Teams、Webex、Google Meet 這些開始用麥克風時，問你要不要錄。") + both,
+                MeetingDetector.Mode.Auto => L.T("Zoom、Teams、Webex 這些開始用麥克風時，倒數 5 秒就開始錄。") + both
+                    + MeetingLanguages.Ui("瀏覽器裡的 Google Meet 還是會先問你。記得先讓與會者知道。",
+                        " Google Meet in a browser still asks first. Remember to tell everyone you're recording."),
+                _ => L.T("開會時不提醒，也不會自動開始錄。"),
+            };
+        }
 
         static (string, string) Part(HotKey key, string setting) => ($"{GlobalHotKeys.Name(key)} {GlobalHotKeys.Display(key)}", setting);
 

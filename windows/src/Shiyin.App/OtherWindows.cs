@@ -567,7 +567,7 @@ public static class OtherWindows
             L.T("幫說話者取名時，「用這段聲音認得他」預設是勾的，之後的會議會自動認出他；這位說話者其實混了別人、或收音很差時取消勾選，名字照改、但不記這段聲音。人物頁的「會議」裡，拿來認他的那幾場後面有聲音圖示，按右鍵（或「⋯」）可以「不要用這場的聲音認他」或改回來。"),
             // 分享畫面時藏起拾音的視窗（R77.2、design-windows §11.19）
             L.T("「設定 → 一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。"),
-            L.T("開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。"),
+            L.T("開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒這個 app」。常常忘記按的話，到「設定 → 錄音」把「偵測到線上會議時」改成「自動開始錄音」。"),
             // 匯出的進度（R120、design-windows §11.53）
             L.T("匯出錄音、整場會議封包時，側欄下方看得到完成的百分比，可以中途取消。"),
             L.T("遇到問題，可以到「設定 → 一般」選「回報問題…」，會附上版本和環境（不含會議內容）。")));
@@ -858,69 +858,5 @@ public static class OtherWindows
         window.Content = Ui.WindowBackground(grid);
         Render();
         return window;
-    }
-}
-
-/// <summary>
-/// 偵測到會議、沒有通知權限時的提醒（同 Mac 的 MeetingPromptPanel）：不搶焦點的小視窗，右下角，30 秒後自己收起
-/// </summary>
-public sealed class MeetingPromptWindow : Window
-{
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(30) };
-    /// <summary>null：定時停止的倒數（R110.3）</summary>
-    public MeetingDetector.Prompt? Prompt { get; }
-
-    public MeetingPromptWindow(AppHost host, MeetingDetector.Prompt? prompt)
-    {
-        Prompt = prompt;
-        Title = L.T("拾音");
-        string message;
-        var buttons = Ui.Row(8);
-        void Do(Action action) { Close(); action(); }
-        if (prompt is null)
-        {
-            // 定時停止的倒數（R110.3、M§84）：寫同一句、不倒數（同 Mac 的浮動視窗）
-            message = IslandWindow.StopTimerText((int)host.Recorder.StopCountdownSeconds);
-            buttons.Children.Add(Ui.Button(L.T("繼續錄"), () => Do(() => host.Recorder.SetStopTimer(null))));
-            buttons.Children.Add(Ui.Button(L.T("停止並轉錄"), () => Do(host.Recorder.Stop), accent: true));
-        }
-        else if (prompt is MeetingDetector.Prompt.Start)
-        {
-            message = L.F("%@ 正在開會，要開始錄音嗎？", prompt.App.Name);
-            buttons.Children.Add(Ui.Button(L.T("這次不用"), () => Do(() => { })));
-            buttons.Children.Add(Ui.Button(L.T("不要再提醒這個 app"), () => Do(() => host.Detector.Mute(prompt.App.Id))));
-            buttons.Children.Add(Ui.Button(L.T("開始錄音"), () => Do(() => host.Controller.StartRecording(null)), accent: true));
-        }
-        else
-        {
-            // 會議結束在倒數時（R95、M§69）寫同一句、不倒數（同 Mac 的浮動視窗）；兩個按鈕都取消倒數
-            message = host.MeetingEnd.Active ? L.F("會議好像結束了，%lld 秒後自動停止錄音", (long)host.MeetingEnd.Seconds) : L.T("會議好像結束了，要停止錄音嗎？");
-            buttons.Children.Add(Ui.Button(L.T("繼續錄"), () => Do(host.MeetingEnd.Cancel)));
-            buttons.Children.Add(Ui.Button(L.T("停止並轉錄"), () => Do(() => { host.MeetingEnd.Cancel(); host.Recorder.Stop(); }), accent: true));
-        }
-        buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        Content = Ui.WindowBackground(new Border { Padding = new Thickness(16), Child = Ui.Column(12, Ui.Text(message, 14), buttons) });
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.IsAlwaysOnTop = true;
-            presenter.IsMinimizable = false;
-            presenter.IsMaximizable = false;
-            presenter.IsResizable = false;
-        }
-        timer.Tick += (_, _) => Close();
-        Closed += (_, _) => timer.Stop();
-    }
-
-    /// <summary>右下角、不搶焦點</summary>
-    public void Show()
-    {
-        var area = DisplayArea.Primary.WorkArea;
-        var scale = WindowPlacement.Scale(this);
-        WindowPlacement.FollowTheme(this);
-        WindowCapture.Track(this);
-        int w = (int)(400 * scale), h = (int)(160 * scale), margin = (int)(20 * scale);
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + area.Width - w - margin, area.Y + area.Height - h - margin, w, h));
-        AppWindow.Show(activateWindow: false);
-        timer.Start();
     }
 }

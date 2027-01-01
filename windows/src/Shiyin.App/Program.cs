@@ -95,6 +95,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     SettingsWindow? settings;
     Window? onboarding, guide, report, about, askAll;
     MeetingPromptWindow? prompt;
+    /// <summary>右下角的小視窗（DEBUG 的 state、meetingaction）</summary>
+    public MeetingPromptWindow? PromptWindow => prompt;
     /// <summary>錄音島（R81.9、design-windows §11.21）</summary>
     IslandWindow? island;
     public IslandWindow? Island => island;
@@ -162,12 +164,11 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             ShowMain();
             main?.OpenActivity(id);
         };
-        // 倒數收起了（時間到、錄音先停了）：島上、小視窗的「會議好像結束了」跟著收起（R95）
-        host.MeetingEnd.Ended += () => host.Post(() =>
-        {
-            if (island?.Prompt?.Prompt is MeetingDetector.Prompt.Stop) island.ClosePrompt();
-            if (prompt?.Prompt is MeetingDetector.Prompt.Stop) prompt.Close();
-        });
+        // 倒數收起了（時間到、錄音先停了、會議還在）：島上、小視窗的「會議好像結束了」跟著收起（R95）；自動開始錄的倒數也是（R184）
+        host.MeetingEnd.Ended += () => host.Post(() => ClosePrompts(p => p is MeetingDetector.Prompt.Stop));
+        host.MeetingStart.Ended += () => host.Post(() => ClosePrompts(p => p is MeetingDetector.Prompt.AutoStart));
+        // 開始錄音（不管從哪裡）時，「要開始錄音嗎？」、自動開始的倒數不用了（島自己收）
+        host.Recorder.Started += () => host.Post(() => { if (prompt?.Prompt is MeetingDetector.Prompt.Start or MeetingDetector.Prompt.AutoStart) prompt.Close(); });
         main = new MainWindow(host);
         Pdf.Window = main.Handle;
         MindMapImage.Root = () => main?.XamlRoot;
@@ -524,43 +525,57 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         Bring(askAll, 720, 740);
     }
 
-    /// <summary>
-    /// 錄音島打開時由島顯示（R81.3，取代右下角的小視窗和偵測會議的通知）；關掉時照舊：有通知權限就發通知（帶按鈕），
-    /// 沒有就用不搶焦點的小視窗（同 Mac）
-    /// </summary>
+    /// <summary>偵測會議（M§21.7、M§153.3，同 Mac 的 showMeetingPrompt）</summary>
     void ShowMeetingPrompt(MeetingDetector.Prompt p)
     {
         if (host is null) return;
-        // 會議好像結束了：倒數完自動停止錄音（R95、M§69）；先開始倒數，島、通知、小視窗才寫得出秒數
-        if (p is MeetingDetector.Prompt.Stop && host.Settings.AutoStopOnMeetingEnd) host.MeetingEnd.Start();
+        switch (p)
+        {
+            // 設定是自動開始（R184.2）：先開始倒數，島、小視窗才寫得出秒數
+            case MeetingDetector.Prompt.AutoStart: host.MeetingStart.Start(p.App); break;
+            // 正在倒數要開始錄了：別的 app 的「要開始錄音嗎？」不能蓋掉它
+            case MeetingDetector.Prompt.Start when host.MeetingStart.Active: return;
+            // 不到 1 分鐘的那場剛停掉、放到垃圾桶了（M§153.4）：沒有在錄，不用再說會議結束
+            case MeetingDetector.Prompt.Stop when !host.Recorder.IsRecording: return;
+            // 會議好像結束了：倒數完自動停止錄音（R95、M§69）
+            case MeetingDetector.Prompt.Stop when host.Settings.AutoStopOnMeetingEnd: host.MeetingEnd.Start(); break;
+        }
+        // 自動開始的倒數不用通知：5 秒內要按得到按鈕，而且分享畫面、全螢幕時 Windows 會先收起通知
+        Show(PromptContent.For(host, p), notify: () => p is not MeetingDetector.Prompt.AutoStart && host.Notifier.MeetingPrompt(p));
+    }
+
+    /// <summary>定時停止的倒數（R110.3、M§84）</summary>
+    void ShowStopTimerPrompt()
+    {
+        if (host?.Recorder is not { StopCountdown: not null, MeetingId: long id } recorder || PromptContent.StopTimer(host) is not { } content) return;
+        Show(content, notify: () => host.Notifier.StopTimerPrompt(id, (int)recorder.StopCountdownSeconds));
+    }
+
+    /// <summary>
+    /// 錄音島打開時由島顯示（R81.3，取代右下角的小視窗和通知）；關掉時有通知權限就發通知（帶按鈕），
+    /// 沒有就用不搶焦點的小視窗（同 Mac）
+    /// </summary>
+    void Show(PromptContent content, Func<bool> notify)
+    {
+        if (host is null) return;
         if (island is { Enabled: true })
         {
             prompt?.Close();
-            island.ShowPrompt(p);
+            island.ShowPrompt(content);
             return;
         }
-        if (host.Notifier.MeetingPrompt(p)) return;
+        if (notify()) return;
         prompt?.Close();
-        prompt = new MeetingPromptWindow(host, p);
-        prompt.Closed += (_, _) => prompt = null;
-        prompt.Show();
+        var window = new MeetingPromptWindow(content);
+        window.Closed += (_, _) => { if (prompt == window) prompt = null; };
+        prompt = window;
+        window.Show();
     }
 
-    /// <summary>定時停止的倒數（R110.3、M§84）：分流同 ShowMeetingPrompt（島、通知、右下角的小視窗）</summary>
-    void ShowStopTimerPrompt()
+    void ClosePrompts(Func<MeetingDetector.Prompt?, bool> which)
     {
-        if (host?.Recorder is not { StopCountdown: not null, MeetingId: long id } recorder) return;
-        if (island is { Enabled: true })
-        {
-            if (prompt is { Prompt: null }) prompt.Close();
-            island.ShowStopTimerPrompt();
-            return;
-        }
-        if (host.Notifier.StopTimerPrompt(id, (int)recorder.StopCountdownSeconds)) return;
-        prompt?.Close();
-        prompt = new MeetingPromptWindow(host, null);
-        prompt.Closed += (_, _) => prompt = null;
-        prompt.Show();
+        if (which(island?.Prompt?.Prompt)) island!.ClosePrompt();
+        if (which(prompt?.Prompt)) prompt!.Close();
     }
 
     ContentDialog? askDialog;

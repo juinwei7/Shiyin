@@ -603,12 +603,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.28 會議結束時倒數自動停止錄音（R95，M§69）
 
-- 設定 `autoStopOnMeetingEnd`（settings.json，預設 true）：「錄音與轉錄 → 提醒與快捷鍵」的 `ToggleSwitch`「會議結束時自動停止錄音」，放在「偵測到線上會議時提醒錄音」下面，偵測會議關掉時停用（`IsEnabled`，切偵測的開關時跟著變）。偵測會議的說明換成 Mac 的新句子，從「很久沒人說話」那一組後面搬到這兩個開關下面（「不提醒：X」接在說明後面）。
+- 設定 `autoStopOnMeetingEnd`（settings.json，預設 true）：「錄音與轉錄 → 提醒與快捷鍵」的 `ToggleSwitch`「會議結束時自動停止錄音」，放在「偵測到線上會議時提醒錄音」下面（現在是選單「偵測到線上會議時」，§11.104），偵測會議關掉時停用（`IsEnabled`，切偵測的開關時跟著變）。偵測會議的說明換成 Mac 的新句子，從「很久沒人說話」那一組後面搬到這兩個開關下面（「不提醒：X」接在說明後面）。
 - `MeetingEndCountdown`（Services，同 Mac 的 `startMeetingEndCountdown`；`AppHost.MeetingEnd`）：`Start()` 記錄音中的那場和期限（`Seconds`，預設 60），`System.Threading.Timer` 每秒 `Tick`：錄音停了或換了一場就收起（`Ended`）；到期限時收起，還在錄同一場、`MeetingDetector.MeetingAppActive`（有會議 app 在用麥克風，同 Mac 的 `meetingAppActive`）是 false 就停止。停止的動作 `AppHost` 給：先拿會議標題、`Recorder.Stop()`（同自動停止的錄音，從計時器的執行緒呼叫）、`Notifier.MeetingEndStopped`（「會議結束，已自動停止錄音」，內文是會議標題，點了打開那場）。`Cancel()` 給「繼續錄」「停止並轉錄」。`Remaining(now)` 無條件進位（同 Mac 的 `TimelineView`）。單元測試 `ServicesTests.MeetingEndCountdownStopsOnlyTheSameRecording` 直接呼叫 `Tick`。
 - `App.ShowMeetingPrompt`：`Stop` 的提醒、設定開著時先 `MeetingEnd.Start()`，再交給島、通知或小視窗（同 §11.21 的分流）：
   - 錄音島：`PromptState` 多 `Deadline`；訊息跟著島的 0.5 秒計時器換成「會議好像結束了，N 秒後自動停止錄音」，只改那個 `TextBlock` 的字、不重建（重建時按到一半的「繼續錄」會按不到，同即時逐字稿那一句）；期限後 2 秒才過期（倒數收起時 `Ended` 會先收）。「繼續錄」「停止並轉錄」都 `Cancel()`。
   - 通知（島關掉）：內文「60 秒後自動停止錄音並轉錄」；通知按鈕的 `shiyin:` 網址 `continue`、`stop` 都 `Cancel()`。
-  - 小視窗 `MeetingPromptWindow`（島關掉、通知也關掉）：寫同一句、不倒數，30 秒後照舊收起（同 Mac 的浮動視窗）；兩個按鈕都 `Cancel()`。
+  - 小視窗 `MeetingPromptWindow`（島關掉、通知也關掉）：寫同一句，也會倒數、到期限才收起（§11.104；原本 30 秒就不見，後面 30 秒按不到「繼續錄」）；兩個按鈕都 `Cancel()`。
   - `Ended`：島上、小視窗開著的「會議好像結束了」收起來。
   - 設定關掉時照舊只問、30 秒後收起來（R95.2）。
 - DEBUG：`--set meetingEndCountdownSeconds=8`（同 Mac 的 `-meetingEndCountdownSeconds`）；state 加 `meetingEndCountdown`（剩幾秒，沒在倒數是 -1；同 Mac 的 `meetingprompts` 的 `countdown`）、`island.promptText`（島上現在寫的字）。模擬：`record-sim` 錄音中 `meetingapp zoom.exe on`、過幾秒 `meetingapp zoom.exe off`（停 10 秒才算結束），`meetingaction continue|stop` 等於按島上的按鈕。
@@ -1955,7 +1955,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 
 - **沒有的**：說話者辨識的模型（沒有 Nemotron-3）、系統的即時動態、在 Dock 顯示、翻譯、環境檢查、更新網址、截圖和字幕的快捷鍵。「麥克風權限設定」留著：Mac 沒收到聲音時錄音畫面會帶去系統設定，Windows 沒有別的地方能開。開關和選單從 29 個變 21 個。
 - **一直開著的**：`TranscriptionOptions` 固定 `Diarize`、錄兩邊時 `EchoCancel`；以前存在 `settings.json` 的 `diarize`、`echoCancellation`、`autoDetectLanguage` 不讀也不刪。
-- **合在一起的開關**：`Shiyin.Services/MergedSwitch.cs`（測試的例子同 Mac）、`SettingsWindow.Merged`。就地改、不重畫整頁：開關的動畫、焦點都留著；按「全部打開」之後那一行收起來，焦點給上面的開關。關掉「偵測到線上會議時提醒錄音」時，「自動停止錄音」那一塊就地換成另一種說明。
+- **合在一起的開關**：`Shiyin.Services/MergedSwitch.cs`（測試的例子同 Mac）、`SettingsWindow.Merged`。就地改、不重畫整頁：開關的動畫、焦點都留著；按「全部打開」之後那一行收起來，焦點給上面的開關。「偵測到線上會議時」選「不用管」時，「自動停止錄音」那一塊換成另一種說明（§11.104）。
 - **這台電腦留多久的錄音**：`localAudioDays`（0 是全部留著、7、30、90），選單一個（M§150、R181.6）。
 - **排法**（R181.9）：`Ui.Setting(控制項, 小字)` 左邊標題和一行小字、右邊開關或選單，同 Windows 11 的設定和 Mac 的設定頁。原本是標題、開關、小字三行直排，小字離下一個標題太近，分不出是誰的說明，一頁也長得多。
   - `SettingRow`：剩給字的不到 200 點（而且字放不下）時，控制項換到下面靠左（視窗 720 寬時的選單）。
@@ -1965,6 +1965,19 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **搜尋**：一項都對不上時，導覽裡一行「找不到「…」」（`NavigationViewItemHeader`，放在 `MenuItems` 最後）。
 - **「把會議存到雲端」按了取消**：開關留在開啟，看起來像打開了，其實沒有。取消時沒有東西變，`RefreshCounts` 不通知畫面，那一頁沒有重畫（虛擬機重現，加了「沒變就不通知」之後一直都有；Mac 沒有這個問題）。取消時自己重畫那一頁。
 - 驗證（2026-12-31，虛擬機，UI Automation、真的滑鼠和按鍵）：每個開關關了再開、選單換過再換回，跟 `settings.json` 對；以前只關掉一部分的（標記重點、會議結束、檢查可能聽錯的字）照舊、寫得出來、「全部打開」；選了鏡像、同意過從網址匯入的看得到，改回官方、撤回同意之後收起來；錄音中三組快捷鍵、關掉馬上放、只關標記重點的只有兩組、停止後剩一組；↑↓ 換選單、空白鍵按開關、按「全部打開」之後焦點停在原來的地方；快捷鍵被別的程式佔走時寫出來、放掉之後再打開這一頁就拿回來；有認識的人時的重錄、刪除、全部刪除；匿名使用統計的視窗；接假的雲端看帳號頁。淺色、深色、對比主題、中文、英文、900 和 720 寬、720×500 都截圖看過。
+
+### 11.104 偵測到開會時自動開始錄（R184，M§153、D306）
+
+規則、時間、文字同 M§153，以下是 Windows 的做法和不一樣的地方。
+
+- **誰在開會**：`Shiyin.Services/MeetingCalls.cs`（同 Mac 的同名檔，標準答案 `util/meeting-calls.json`）。`MeetingDetector` 每 2 秒把在用麥克風的程式交給它，事件變成 `Prompt`（`Start`、`AutoStart`、`Stop`）或 `Brief`；同一次的 `Brief` 排在前面。
+- **設定**：選單「偵測到線上會議時」（`MeetingDetector.Mode`，兩個鍵同 Mac）。選了就重畫這一頁，三種各有說明。Windows 沒有權限要先問。
+- **倒數**：`MeetingStartCountdown`（`AppHost.MeetingStart`），每 0.5 秒看一次。會議結束的倒數（`MeetingEndCountdown`）又有會議 app 用麥克風時馬上收起。
+- **顯示**：`PromptContent`（`MeetingPrompts.cs`）是一個提醒的字、按鈕、期限，島和右下角的小視窗畫同一份，換秒數時只換字。自動開始的倒數不用系統通知：島關著一律用小視窗。
+- **開始**：`AppController.StartRecording(folder, app, automatic)`。自動開始的發 `StartedAutomatically`：主視窗在前景時不換畫面；不在前景時換到錄音中的會議，視窗縮小或收在系統匣照舊，不叫出來。
+- **不到 1 分鐘**：`AppController.DiscardBrief`。停止之後 `RecordingFinished` 看是不是這一場：是的話放垃圾桶、動態寫 `brief`、發 `Discarded`（畫面還停在那一場就回到原本看的），不排轉錄、不算統計。
+- **DEBUG**：`--set debugRecordFile=<音檔>`（用檔案當錄音，虛擬機沒有音效裝置）、`--set meetingStartCountdownSeconds=20`；`meetingapp zoom.exe on|off`、`meetingaction <id>`（小視窗開著時按小視窗的）；state 的 `meetingStartCountdown`、`meetingPrompt`、`meetingMuted`。
+- **測試**：`MeetingCallsTests`（標準答案、哪些 app 可以自己開始、三種設定、倒數）、`AppTests.AutomaticRecordings`、`AppTests.UntouchedRecording`、`ServicesTests.MeetingEndCountdownStopsOnlyTheSameRecording`。
 
 ### 11.105 整理工具：Grok（grok CLI）（R185，M§154、D307、D308）
 

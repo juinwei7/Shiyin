@@ -7060,19 +7060,19 @@
         }
       }
     },
-    "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。": {
+    "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。不想被某個 app 提醒，在提醒上按「不要再提醒這個 app」。常常忘記按的話，到「設定 → 錄音」把「偵測到線上會議時」改成「自動開始錄音」。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When an online meeting starts in Zoom, Teams, Google Meet and so on, Shiyin reminds you to record, and reminds you to stop when it seems to have ended."
+            "value": "When an online meeting starts in Zoom, Teams, Google Meet and so on, Shiyin reminds you to record, and reminds you to stop when it seems to have ended. To stop the reminders for an app, click “Don't Ask for This App” on the reminder. If you often forget to start, go to Settings → Recording and change “When an online meeting starts” to “Start recording automatically”."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开 Zoom、Teams、Google Meet 等线上会议时，拾音会提醒你开始录音；会议好像结束时提醒停止。"
+            "value": "开 Zoom、Teams、Google Meet 等线上会议时，拾音会提醒你开始录音；会议好像结束时提醒停止。不想被某个 app 提醒，在提醒上按“不要再提醒这个 app”。常常忘记按的话，到“设置 → 录音”把“检测到线上会议时”改成“自动开始录音”。"
           }
         }
       }

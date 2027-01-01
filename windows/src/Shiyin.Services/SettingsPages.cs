@@ -44,7 +44,7 @@ public static class SettingsPages
         "templates" => [L.T("要產生的段落"), L.T("自訂段落"), L.T("設為預設範本")],
         "recording" =>
         [
-            L.T("錄音來源"), L.T("麥克風"), L.T("麥克風權限設定"), L.T("偵測到線上會議時提醒錄音"), L.T("自動停止錄音"),
+            L.T("錄音來源"), L.T("麥克風"), L.T("麥克風權限設定"), L.T("偵測到線上會議時"), L.T("自動開始錄音"), L.T("自動停止錄音"),
             L.T("在螢幕上方顯示錄音島"), L.T("提醒與快捷鍵"), L.T("全域快捷鍵"), L.T("標記重點"), "Zoom", "Teams", "Google Meet",
         ],
         "transcription" =>
