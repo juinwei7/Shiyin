@@ -121,7 +121,7 @@ struct GuideView: View {
             }
 
             GuideSection(title: String(localized: "設定（⌘,）")) {
-                GuideBullet(String(localized: "「整理工具」：選 Claude、Codex、Antigravity（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。"))
+                GuideBullet(String(localized: "「整理工具」：選 Claude、Codex、Antigravity、Grok（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。"))
                 GuideBullet(String(localized: "「錄音」：錄音來源和麥克風、線上會議的提醒、自動停止錄音、全域快捷鍵。"))
                 GuideBullet(String(localized: "「轉錄」：正式轉錄的引擎、即時逐字稿、會議語言、說話者的聲音。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）；模型在「模型與空間」下載。拾音認識的人在側欄的「人物」改名、移除。"))
                 // 詞彙表放在側欄（design §103、R129.3）
@@ -169,7 +169,7 @@ struct GuideView: View {
                     requirement(String(localized: "系統"), String(localized: "macOS 26 以上"))
                     requirement(String(localized: "記憶體"), String(localized: "8 GB 以上。轉錄加說話者辨識時最高約 2.9 GB，長錄音分段轉錄，會議長短影響不大（實測 4 小時的會議 2.9 GB，英文會議 3.4 GB）"))
                     requirement(String(localized: "磁碟空間"), String(localized: "約 1.7 GB 給模型（轉錄 1.66 GB、語言偵測 60 MB、說話者辨識 21 MB；開英文會議另外 190 MB、\(MeetingLanguage.uiNames(model: "turbo"))會議另外 574 MB），另外加上錄音：轉錄完會壓縮成 m4a，每小時約 10～30 MB"))
-                    requirement(String(localized: "先安裝"), String(localized: "不需要另外安裝任何工具。要整理會議紀錄的話，安裝並登入 claude、codex 或 agy，或準備 Anthropic、OpenAI 的 API key"))
+                    requirement(String(localized: "先安裝"), String(localized: "不需要另外安裝任何工具。要整理會議紀錄的話，安裝並登入 claude、codex、agy 或 grok，或準備 Anthropic、OpenAI 的 API key"))
                     requirement(String(localized: "網路"), String(localized: "第一次使用下載模型時需要（約 1.7 GB）；整理會議紀錄時需要。錄音、轉錄不需要"))
                 }
             }

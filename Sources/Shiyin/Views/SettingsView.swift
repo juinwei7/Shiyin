@@ -65,7 +65,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .provider:
             [String(localized: "轉錄完成後自動整理"), String(localized: "檢查可能聽錯的字"), String(localized: "模型"),
-             String(localized: "測試整理工具"), "Claude", "Codex", "Antigravity", "ChatGPT", "OpenAI", "Gemini", "Anthropic", "API key"]
+             String(localized: "測試整理工具"), "Claude", "Codex", "Antigravity", "Grok", "ChatGPT", "OpenAI", "Gemini", "Anthropic", "API key"]
         case .templates: [String(localized: "要產生的段落"), String(localized: "自訂段落"), String(localized: "設為預設範本")]
         case .recording:
             [String(localized: "錄音來源"), String(localized: "麥克風"),

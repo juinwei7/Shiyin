@@ -8,7 +8,7 @@ final class OnboardingProviderTests: ShiyinTestCase {
         // 沒選過、沒有 CLI：只是跳過
         XCTAssertFalse(OnboardingProvider.skipTurnsOff(chosen: nil, detected: .none))
         // 沒選過，但有 CLI 會自動用上（R35.1）：不寫的話逐字稿還是會送出去
-        for cli in [LLMProvider.claude, .codex, .antigravity] {
+        for cli in [LLMProvider.claude, .codex, .antigravity, .grok] {
             XCTAssertTrue(OnboardingProvider.skipTurnsOff(chosen: nil, detected: cli), cli.rawValue)
         }
         // 選過的，有沒有 CLI 都寫；原本就是「不整理」的維持「不整理」

@@ -55,7 +55,7 @@ enum APIKeyHint {
         case .openaiCompatible:
             guard let target = self.service(ofURL: baseURL), target.name != service.name else { return nil }
             return .url(key: service, url: target)
-        case .claude, .codex, .antigravity, .enterprise, .none:
+        case .claude, .codex, .antigravity, .grok, .enterprise, .none:
             return nil
         }
     }

@@ -1,0 +1,217 @@
+import Foundation
+import os
+
+/// Grok Build（grok，R185、design §154）。grok 是會自己讀寫檔案、執行指令的代理：工具一個都不給（D307）；
+/// 每次用自己暫存的設定資料夾，只有登入檔指到使用者的（D308），用完整個刪掉，`~/.grok` 不會留下會議內容
+struct GrokCLI: LLMBackend {
+    let model: String
+
+    /// 登入的網站：沒登入、登入過期又連不到，grok 的回答一樣，多連一次才分得出來（design §154.4）
+    static let signInServer = URL(string: "https://auth.x.ai/")!
+
+    func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                      onStart: (Subprocess) -> Void) async throws -> Data {
+        guard let exe = Paths.findTool("grok") else { throw LLMError.notInstalled("grok") }
+        let waiting = LLMUse.current?.userWaiting == true
+        return try await CLIRun.retrying(.grok, images: [], ask: { failure in
+            // 對話開始了就有代號；沒開始的（沒登入、模型名稱不對）問它自己
+            failure.coded ? nil : await GrokStatus.reason(exe, model: model, message: failure.message)
+        }, attempt: { _, bare in
+            // 沒開始對話就停了，可能是舊版不認得 --effort：再試的那一次不帶
+            try await attempt(exe, system: system, prompt: prompt, format: format, effort: waiting && !bare ? ClaudeCLI.waitingEffort : nil, onStart: onStart)
+        })
+    }
+
+    private func attempt(_ exe: URL, system: String, prompt: String, format: LLMClient.OutputFormat, effort: String?,
+                         onStart: (Subprocess) -> Void) async throws -> Data {
+        let dir = try Paths.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // 設定、提示詞放在工作目錄外面；工作目錄是空的
+        let home = dir.appendingPathComponent("home", isDirectory: true), workspace = dir.appendingPathComponent("workspace", isDirectory: true)
+        try Self.prepare(home: home)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        // 提示詞用檔案，不放在命令列參數（R185.4）；grok 有 --prompt-file 時不讀標準輸入
+        let systemFile = dir.appendingPathComponent("system.txt"), promptFile = dir.appendingPathComponent("prompt.txt")
+        try system.write(to: systemFile, atomically: true, encoding: .utf8)
+        try prompt.write(to: promptFile, atomically: true, encoding: .utf8)
+        let process = Subprocess(exe, Self.arguments(system: systemFile.path, prompt: promptFile.path, schema: format.schema, model: model, effort: effort),
+                                 environment: Self.environment(home: home.path), directory: workspace)
+        onStart(process)
+        let result = try await process.run(timeout: LLMClient.timeout)
+        let answer = Self.answer(result.stdout)
+        if let output = answer.output { return output }
+        throw Self.failure(result, answer: answer, turn: Self.turn(home), model: model)
+    }
+
+    /// 只問一次就結束。工具先只留一個、再把它拿掉：模型收到 0 個工具（D307；`--tools ""` 沒有作用，search_tool、use_tool 是 MCP 的）
+    nonisolated static func arguments(system: String, prompt: String, schema: String, model: String, effort: String?) -> [String] {
+        ["--prompt-file", prompt, "--system-prompt-file", system, "--json-schema", schema, "--output-format", "json", "--verbatim",
+         "--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool", "--disable-web-search",
+         "--no-memory", "--no-subagents", "--no-plan", "--permission-mode", "dontAsk"]
+            + (model.isEmpty ? [] : ["-m", model]) + (effort.map { ["--effort", $0] } ?? [])
+    }
+
+    /// 這次不要的功能（design §154.2）：更新、記憶、另外的小請求、統計；登入後對話預設可以同步到帳號，也關掉；其他工具的規則、外掛不帶
+    nonisolated static let switches: [String: String] = {
+        var switches = ["GROK_DISABLE_AUTOUPDATER": "1", "GROK_STORAGE_MODE": "local"]
+        for name in ["MEMORY", "WORKFLOWS", "TURN_SUMMARY", "TITLE_REFRESH", "SESSION_RECAP", "SESSION_SEARCH",
+                     "TELEMETRY_ENABLED", "TELEMETRY_TRACE_UPLOAD", "FEEDBACK_ENABLED"] { switches["GROK_\(name)"] = "0" }
+        for tool in ["CLAUDE", "CURSOR", "CODEX"] {
+            for kind in ["AGENTS", "HOOKS", "MCPS", "RULES", "SKILLS", "SESSIONS"] { switches["GROK_\(tool)_\(kind)_ENABLED"] = "0" }
+        }
+        return switches
+    }()
+
+    /// 建好這次的設定資料夾。先放一份空的清單，它就不會每次重抓一份子代理的範本（一小時內抓過的不再抓）
+    nonisolated static func prepare(home: URL) throws {
+        let bundled = home.appendingPathComponent("bundled", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: true)
+        try Data(#"{"version":"none","checksums":{}}"#.utf8).write(to: bundled.appendingPathComponent("manifest.json"))
+    }
+
+    /// home：這次暫存的設定資料夾
+    nonisolated static func environment(home: String) -> [String: String] {
+        let base = Paths.subprocessEnvironment(extra: switches)
+        return base.merging(["GROK_HOME": home, "GROK_AUTH_PATH": authFile(base)]) { _, new in new }
+    }
+
+    /// 使用者的登入檔在哪裡，同 grok 自己的規則。拾音只告訴它位置，不讀內容（R55.2）
+    nonisolated static func authFile(_ environment: [String: String]) -> String {
+        if let path = environment["GROK_AUTH_PATH"], !path.isEmpty { return path }
+        let home = environment["GROK_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? (NSHomeDirectory() as NSString).appendingPathComponent(".grok")
+        return (home as NSString).appendingPathComponent("auth.json")
+    }
+
+    struct Answer {
+        var output: Data?
+        /// grok 自己的訊息
+        var message: String?
+        /// 對話跑完了，只是內容不能用（跟 schema 不合）
+        var finished = false
+    }
+
+    /// 標準輸出是一個 JSON 物件：成功的有 structuredOutput；沒跑起來、失敗是 `{"type":"error","message":…}`
+    nonisolated static func answer(_ stdout: Data) -> Answer {
+        guard let object = try? JSONSerialization.jsonObject(with: stdout) as? [String: Any] else { return Answer() }
+        let finished = object["type"] as? String != "error"
+        // 只收物件、陣列：null、字串給 JSONSerialization.data 會丟 Objective-C 例外
+        if finished, object["is_error"] as? Bool != true, let output = object["structuredOutput"] ?? object["structured_output"],
+           output is [String: Any] || output is [Any] {
+            return Answer(output: try? JSONSerialization.data(withJSONObject: output), finished: true)
+        }
+        let errors = (object["errors"] as? [Any])?.compactMap { $0 as? String }.joined(separator: " ")
+        return Answer(message: [object["message"] as? String, errors].compactMap { $0 }.first { !$0.isEmpty }, finished: finished)
+    }
+
+    /// 這次對話的紀錄裡，失敗的那一輪（design §154.4）：代號只有這裡有，標準輸出只給一句話
+    struct Turn: Equatable {
+        /// -32003：額度用完（HTTP 429）；-32000：要登入
+        var code: Int
+        var status: Int?
+        /// auth：要使用者重新登入；auth_transient：登入還在，只是暫時換不到憑證，自己會好
+        var kind: String?
+        var message: String?
+    }
+
+    nonisolated static func turn(_ home: URL) -> Turn? {
+        // sessions/<工作目錄>/<對話>/updates.jsonl：這個設定資料夾只跑過這一次，只有一份
+        let sessions = home.appendingPathComponent("sessions", isDirectory: true)
+        guard let file = FileManager.default.enumerator(at: sessions, includingPropertiesForKeys: nil)?
+            .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == "updates.jsonl" }),
+              let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        return turn(updates: text)
+    }
+
+    nonisolated static func turn(updates: String) -> Turn? {
+        var kind: String?, turn: Turn?
+        for line in updates.split(separator: "\n") {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let update = (object["params"] as? [String: Any])?["update"] as? [String: Any] else { continue }
+            switch update["sessionUpdate"] as? String {
+            case "retry_state" where update["type"] as? String == "failed": kind = update["error_type"] as? String
+            case "turn_completed":
+                guard let error = update["error"] as? [String: Any], let code = error["code"] as? Int else { turn = nil; continue }
+                let data = error["data"] as? [String: Any]
+                turn = Turn(code: code, status: data?["http_status"] as? Int, message: data?["message"] as? String ?? error["data"] as? String)
+            default: break
+            }
+        }
+        turn?.kind = kind
+        return turn
+    }
+
+    /// 沒有結果的原因：代號說得出來的直接說，其他的照一般的失敗再試一次
+    nonisolated static func failure(_ result: SubprocessResult, answer: Answer, turn: Turn?, model: String) -> CLIAttemptFailure {
+        let message = turn?.message ?? answer.message ?? result.stderrTail(500)
+        let reason: LLMError? = switch (turn?.code, turn?.status, turn?.kind) {
+        case (-32003, _, _), (_, 402?, _), (_, 429?, _): .cliLimited(.grok, resetsAt: nil, message: message)
+        case (_, _, "auth_transient"?): nil
+        case (-32000, _, _), (_, 401?, _), (_, _, "auth"?): .notLoggedIn("grok")
+        case (_, 404?, _): .modelUnavailable(.grok, model: model, chosen: !model.isEmpty, message: message)
+        default: nil
+        }
+        return CLIAttemptFailure(reason: reason, coded: turn != nil || answer.finished, message: message,
+                                 cause: turn != nil || answer.finished ? .cliError : .cli(result), answered: turn != nil || answer.finished)
+    }
+
+    func listModels() async -> [String] { await listChoices().map(\.id) }
+
+    /// 這個帳號能用的模型和名稱；沒登入、問不到是空的
+    func listChoices() async -> [LLMModelChoice] {
+        guard let exe = Paths.findTool("grok"), let status = await GrokStatus.ask(exe), status.signedIn else { return [] }
+        return status.models
+    }
+}
+
+/// 登入了沒有、能用哪些模型（design §154.4）：跟 `grok agent stdio`（ACP，編輯器接 grok 用的介面）打一次招呼，
+/// 不開對話、不花額度，約 0.1 秒
+struct GrokStatus: Equatable {
+    var signedIn: Bool
+    var models: [LLMModelChoice]
+
+    private static let hello = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"#
+
+    /// 招呼的回答；別的行、舊版沒有這個欄位是 nil（看不出來）
+    nonisolated static func parse(_ line: String) -> GrokStatus? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], object["id"] as? Int == 1,
+              let meta = (object["result"] as? [String: Any])?["_meta"] as? [String: Any],
+              let method = meta["defaultAuthMethodId"] else { return nil }
+        let models = (meta["modelState"] as? [String: Any])?["availableModels"] as? [[String: Any]] ?? []
+        return GrokStatus(signedIn: method is String, models: models.compactMap { model in
+            guard let id = model["modelId"] as? String, !id.isEmpty else { return nil }
+            return LLMModelChoice(id: id, name: model["name"] as? String ?? id)
+        })
+    }
+
+    /// 標準輸入要開著等回答；15 秒沒有回答是 nil
+    static func ask(_ exe: URL) async -> GrokStatus? {
+        guard let home = try? Paths.makeTempDirectory() else { return nil }
+        defer { try? FileManager.default.removeItem(at: home) }
+        try? GrokCLI.prepare(home: home)
+        let process = Subprocess(exe, ["agent", "stdio"], environment: GrokCLI.environment(home: home.path), directory: FileManager.default.temporaryDirectory)
+        let status = OSAllocatedUnfairLock<GrokStatus?>(initialState: nil)
+        _ = try? await process.run(input: Data((hello + "\n").utf8), keepsInputOpen: true, timeout: 15) { line in
+            guard let answer = parse(line) else { return }
+            status.withLock { $0 = answer }
+            // 問完了：關掉輸入它就會結束；3 秒還在就結束它
+            process.closeInput()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { process.terminate() }
+        }
+        return status.withLock { $0 }
+    }
+
+    /// 確定是沒登入：登入過期又連不到時它也說沒登入，連得到登入的網站才算；看不出來是 nil
+    static func signedIn(_ exe: URL) async -> Bool? {
+        guard let status = await ask(exe) else { return nil }
+        if status.signedIn { return true }
+        return await NetworkStatus.reaches(GrokCLI.signInServer) ? false : nil
+    }
+
+    /// 對話沒開始就停了的原因：沒登入、填的模型不在清單裡；說不出來是 nil
+    static func reason(_ exe: URL, model: String, message: String) async -> LLMError? {
+        guard let status = await ask(exe) else { return nil }
+        guard status.signedIn else { return await NetworkStatus.reaches(GrokCLI.signInServer) ? .notLoggedIn("grok") : nil }
+        guard !model.isEmpty, !status.models.isEmpty, !status.models.contains(where: { $0.id == model }) else { return nil }
+        return .modelUnavailable(.grok, model: model, chosen: true, message: message)
+    }
+}

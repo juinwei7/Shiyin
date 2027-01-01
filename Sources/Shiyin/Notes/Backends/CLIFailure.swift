@@ -1,6 +1,6 @@
 import Foundation
 
-/// CLI（claude、codex、agy）跑完沒有給結果（R180、design §149.1）。原因只照固定的代號認；工具自己的訊息只附給使用者看，不拿來判斷
+/// CLI（claude、codex、agy、grok）跑完沒有給結果（R180、design §149.1）。原因只照固定的代號認；工具自己的訊息只附給使用者看，不拿來判斷
 struct CLIAttemptFailure: Error {
     /// 輸出裡的代號說得出來的原因：沒登入、額度用完、模型不能用
     var reason: LLMError?
@@ -65,6 +65,7 @@ extension LLMError {
         let advice = switch provider {
         case .codex: String(localized: "Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。")
         case .antigravity: String(localized: "Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。")
+        case .grok: String(localized: "Grok 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 API 或其他整理工具。")
         default: String(localized: "Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。")
         }
         return .limited(lines(advice, resetsAt.flatMap { resetText($0) } ?? toolMessage(provider, message)))

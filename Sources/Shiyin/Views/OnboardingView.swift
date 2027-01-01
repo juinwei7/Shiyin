@@ -190,10 +190,10 @@ struct OnboardingView: View {
     /// 選了不等於設定好（R45.2）：準備好才寫進設定，寫進去時測一次
     private var providers: some View {
         _ = toolRecheck
-        let claude = Paths.findTool("claude"), codex = Paths.findTool("codex"), agy = Paths.findTool("agy")
+        let claude = Paths.findTool("claude"), codex = Paths.findTool("codex"), agy = Paths.findTool("agy"), grok = Paths.findTool("grok")
         // 選了「拾音雲端」之後回上一步登出：這一段沒有了，照還沒選過重新推
-        let usualValue = usual.flatMap { $0 == "cloud" && !cloudLLM ? nil : $0 } ?? guessedUsual(claude: claude, codex: codex, agy: agy)
-        let list = options(for: usualValue, claude: claude, codex: codex, agy: agy)
+        let usualValue = usual.flatMap { $0 == "cloud" && !cloudLLM ? nil : $0 } ?? guessedUsual(claude: claude, codex: codex, agy: agy, grok: grok)
+        let list = options(for: usualValue, claude: claude, codex: codex, agy: agy, grok: grok)
         // 選的已經不在這幾個選項裡（登入、登出了雲端）：照設定裡的顯示
         let shown = pending.flatMap { choice in list.contains { $0.provider == choice } ? choice : nil } ?? shownProvider(in: list)
         return VStack(alignment: .leading, spacing: 14) {
@@ -203,7 +203,7 @@ struct OnboardingView: View {
                                  options: (cloudLLM ? [("cloud", String(localized: "拾音雲端"))] : [])
                                     + [("claude", "Claude"), ("chatgpt", "ChatGPT"), ("gemini", "Gemini"),
                                        ("other", String(localized: "其他")), ("none", String(localized: "先不用"))],
-                                 selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy) }))
+                                 selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy, grok: grok) }))
             // 只有 Claude 桌面版：說明怎麼裝 Claude Code（R56.2）
             if usualValue == "claude" && claude == nil && DesktopApps.hasClaude {
                 ClaudeCodeInstallHint {
@@ -328,13 +328,13 @@ struct OnboardingView: View {
     /// 登入了拾音雲端、雲端有提供整理
     private var cloudLLM: Bool { EnterpriseServer.shared.kind == .cloud && EnterpriseServer.shared.account?.llm == true }
 
-    private func guessedUsual(claude: URL?, codex: URL?, agy: URL?) -> String {
+    private func guessedUsual(claude: URL?, codex: URL?, agy: URL?, grok: URL?) -> String {
         if cloudLLM && (storedProvider.isEmpty || storedProvider == LLMProvider.enterprise.rawValue) { return "cloud" }
-        switch LLMProvider(rawValue: storedProvider) ?? (claude != nil ? .claude : codex != nil ? .codex : agy != nil ? .antigravity : .none) {
+        switch LLMProvider(rawValue: storedProvider) ?? (claude != nil ? .claude : codex != nil ? .codex : agy != nil ? .antigravity : grok != nil ? .grok : .none) {
         case .claude, .anthropic: return "claude"
         case .codex, .openai: return "chatgpt"
         case .antigravity, .gemini: return "gemini"
-        case .openaiCompatible, .enterprise: return "other"
+        case .grok, .openaiCompatible, .enterprise: return "other"
         case .none: return "none"
         }
     }
@@ -347,13 +347,13 @@ struct OnboardingView: View {
     }
 
     /// 選了第一段：只篩第二段的選項，第一個（不是還沒登入的雲端）當作選了（不直接寫設定，R45.2）
-    private func pick(_ value: String, claude: URL?, codex: URL?, agy: URL?) {
+    private func pick(_ value: String, claude: URL?, codex: URL?, agy: URL?, grok: URL?) {
         usual = value
         // 本來就不會整理的電腦點「先不用」只是跳過（R177.1）：不寫設定，按了「不整理，只要逐字稿」才算
         if value == "none", !OnboardingProvider.skipTurnsOff(chosen: LLMProvider(rawValue: storedProvider), detected: AppSettings.detectedProvider) {
             return select(nil)
         }
-        choose(OnboardingProvider.automatic(options(for: value, claude: claude, codex: codex, agy: agy))?.provider)
+        choose(OnboardingProvider.automatic(options(for: value, claude: claude, codex: codex, agy: agy, grok: grok))?.provider)
     }
 
     private func choose(_ provider: LLMProvider?) {
@@ -387,7 +387,7 @@ struct OnboardingView: View {
         switch provider {
         case .none:
             storedProvider = LLMProvider.none.rawValue
-        case .claude, .codex, .antigravity:
+        case .claude, .codex, .antigravity, .grok:
             setup = .checkingLogin
             let status = await CLILogin.refresh(provider)
             guard pending == provider else { return }
@@ -437,7 +437,7 @@ struct OnboardingView: View {
         else if keyError == nil && pending == nil { choose(provider) }
     }
 
-    private func options(for usual: String, claude: URL?, codex: URL?, agy: URL?) -> [ProviderOption] {
+    private func options(for usual: String, claude: URL?, codex: URL?, agy: URL?, grok: URL?) -> [ProviderOption] {
         // 沒有對應的 CLI、還沒登入時，API 上面多「拾音雲端」（R177.2）
         func cloud(hasCLI: Bool) -> [ProviderOption] {
             OnboardingProvider.offersCloud(usual: usual, hasCLI: hasCLI, cloudAvailable: CloudService.isAvailable, account: EnterpriseServer.shared.kind)
@@ -478,7 +478,10 @@ struct OnboardingView: View {
             let enterprise: [ProviderOption] = EnterpriseServer.shared.kind == .company && EnterpriseServer.shared.account?.llm == true
                 ? [.init(provider: .enterprise, title: String(localized: "企業伺服器（\(EnterpriseServer.shared.account?.serverName ?? "")）"),
                          cost: String(localized: "公司提供，不用自己的 key"))] : []
-            return enterprise + [.init(provider: .openaiCompatible, title: String(localized: "OpenAI 相容 API"), cost: String(localized: "Groq、OpenRouter、Ollama、LM Studio；網址和 key 到設定填"))]
+            // 裝了 grok 才有（R185.1）
+            let grok: [ProviderOption] = grok == nil ? []
+                : [.init(provider: .grok, title: String(localized: "Grok（這台 Mac 已經裝了 grok CLI）"), cost: String(localized: "用你的 Grok 帳號，不另外收費（有用量額度）"))]
+            return enterprise + grok + [.init(provider: .openaiCompatible, title: String(localized: "OpenAI 相容 API"), cost: String(localized: "Groq、OpenRouter、Ollama、LM Studio；網址和 key 到設定填"))]
         default:
             return [.init(provider: .none, title: String(localized: "不整理，只要逐字稿"), cost: String(localized: "隨時可以到設定選"))]
         }

@@ -656,7 +656,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 ### 19.6 還沒設定整理工具（R35、D95，2026-10-22）
 
-- `AppSettings.provider`：設定裡選過就用選的；沒選過（`llmProvider` 沒有值或不是認得的值）時，找得到 claude 就用 claude，再找 codex，都沒有就是 `.none`。每次讀都重新找（Mac 只看幾個固定資料夾有沒有執行檔），之後裝了 CLI 就自動用上。`chosenProvider`：設定裡認得的值（沒有就是 nil）；`needsProviderSetup`：沒選過而且結果是 `.none`。
+- `AppSettings.provider`：設定裡選過就用選的；沒選過（`llmProvider` 沒有值或不是認得的值）時，找得到 claude 就用 claude，再找 codex、agy、grok，都沒有就是 `.none`。每次讀都重新找（Mac 只看幾個固定資料夾有沒有執行檔），之後裝了 CLI 就自動用上。`chosenProvider`：設定裡認得的值（沒有就是 nil）；`needsProviderSetup`：沒選過而且結果是 `.none`。
 - 用到整理工具的地方原本就用 `provider != .none` 判斷（自動整理、逐字稿校正、猜說話者、草稿紀錄），沒有 CLI 時都不排，不會「整理失敗」。
 - 文字分兩種：`needsProviderSetup` 時說「還沒設定整理工具」，使用者選了「不整理」才說「整理工具設定為『不整理』」。會議紀錄的位置（`NotesPlaceholder`）多一個「設定整理工具」按鈕，打開設定（整理工具是第一個分頁）；整理、依回答修正、提問被擋下的訊息也分開。
 - 設定頁的選單：沒選過時顯示自動選到的那一個；都找不到 CLI 時多一個「之後再設定（先不整理）」，選它等於清掉設定。只在選單改了才寫進設定。沒安裝的 CLI 寫「（沒有安裝）」、不能選（§34.3）。引導只列裝了的 CLI（§33.4）。
@@ -669,7 +669,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 - 設定頁「選擇」用 `LLMClient.listModelChoices`（代號、名稱、建議）。每次打開都重新問；問的時候先顯示上次的，問不到留著上次的。
 - Claude Code（2.1.357 實測，約 1 秒）：沒有列模型的子指令。用 `claude -p --input-format stream-json --output-format stream-json --verbose`，stdin 送一行 `{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}` 就關掉；`control_response` 裡的 `models` 有 `value`（`--model` 收的）、`displayName`、`overflow`（較舊的）。不送提示詞，不花額度。`opus`、`sonnet` 這種代號一直指到最新的，選了之後新版出來不用改。`default` 不列（留空就是預設）。加 `disableAllHooks`，打開選單不會跑使用者的 hooks。
 - Codex（0.179.0、0.180.0 實測；約 0.2 秒，第一次要下載目錄、約 6 秒）：`codex debug models` 印出模型目錄（JSON），要更新時 Codex 自己更新。只列 `visibility` 是 `list` 的，用 `slug` 當代號。
-- Antigravity：`agy models`（§95.3）。
+- Antigravity：`agy models`（§95.3）。Grok：`initialize` 的 `availableModels`（§154.4）。
 - 前兩個都不是官方文件寫的介面：改版後讀不到時清單是空的，顯示「取得不到模型清單，可以直接輸入模型名稱。」，整理不受影響。
 
 ## 20. 穩定性修正（3.4.1，R18）
@@ -2002,7 +2002,7 @@ CREATE INDEX documents_meeting ON documents(meeting_id, id);
 ### 40.2 說清楚（R62.2）
 
 - `LLMError.cliLimited(_ provider:, resetsAt:, message:)`（Windows `LLMException.CliLimited`）回傳 `.limited(訊息)`，兩行：
-  - 第一行：「Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。」（Codex：「……先換成 Claude Code 或 API。」；Antigravity：「……先換成 Gemini API 或其他整理工具。」，Gemini API 的免費額度跟 agy 分開算）中文不超過 60 個字，通知放得下整句。
+  - 第一行：「Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。」（Codex：「……先換成 Claude Code 或 API。」；Antigravity：「……先換成 Gemini API 或其他整理工具。」，Gemini API 的免費額度跟 agy 分開算；Grok：「……先換成 API 或其他整理工具。」）中文不超過 60 個字，通知放得下整句。
   - 第二行：工具給了恢復時間時「預計 12月30日 21:00 恢復。」（這台電腦的時區；今天的只寫幾點）。沒給時「Claude Code 的訊息：<原文>」，最多 300 字；原文也沒有時沒有第二行。
 - 通知（`Notifier.jobFinished`，Windows `Notifier.JobFinished`）：失敗的通知內容只取錯誤訊息的**第一行**，再取前 60 個字。額度用完的通知就是第一行整句，點通知打開會議，橫幅有第二行。
 - 恢復時間只用工具給的時間欄位，不從文字裡解析（D137）。
@@ -3609,7 +3609,7 @@ Antigravity CLI（`agy`）是 Google 的代理式命令列工具，用使用者�
 
 ### 95.5 其他
 
-- 自動選擇整理工具：claude、codex、agy 的順序（R121.3）。`LLMProvider.cliName`、`isCLI`、`cliProductName` 取代原本各處的「claude 或 codex」判斷。
+- 自動選擇整理工具：claude、codex、agy 的順序（R121.3；grok 排最後，R185.2）。`LLMProvider.cliName`、`isCLI`、`cliProductName` 取代原本各處的「claude 或 codex」判斷。
 - 引導（§33.4）：「你平常用哪個 AI？」選 Gemini 時，裝了 agy 就排在 Gemini API 前面，寫「用你的 Google 帳號，不另外收費（每週有用量額度）」；設定頁沒安裝時寫「沒有安裝」、不能選（§34.3）。
 - 環境檢查多「agy CLI」；隱私說明「送到 Google（Antigravity）」。
 - 統計（§30.4、§34.5）：`summarizer.antigravity`、`errorDetail.summarizeProvider.antigravity`；後台的欄 `summarizer_antigravity`、`summarize_err_antigravity`（`workers/usage/migrate-antigravity.sql`：先跑 migration 再部署 worker，舊版 app 沒有這個鍵就當 0）。
@@ -5529,7 +5529,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 
 - `UsageStats.State`：`summarizer`、`summarizerProblem`（可以沒有）、`account` 三個字串；`Counters.state: State?`（存在 usage.json，舊檔沒有就是 nil）。
 - 值（純函式 `UsageStats.state(problem:provider:account:)`，Windows `UsageStats.StateOf`，兩邊的單元測試比同一張表）：
-  - `summarizer`：`SummarizerProblem.notChosen` → `notChosen`；整理工具是 `.none` → `off`；`.enterprise` → 帳號是拾音雲端時 `cloud`，其他 `enterprise`；其他照 `providerKind`（`claudeCode`、`codex`、`antigravity`、`api`、`local`）
+  - `summarizer`：`SummarizerProblem.notChosen` → `notChosen`；整理工具是 `.none` → `off`；`.enterprise` → 帳號是拾音雲端時 `cloud`，其他 `enterprise`；其他照 `providerKind`（`claudeCode`、`codex`、`antigravity`、`grok`、`api`、`local`）
   - `summarizerProblem`：`notInstalled`、`notLoggedIn`、`missingKey`、`incomplete`、`signedOut`（`enterpriseSignedOut`）、`noModels`（`enterpriseNoModels`）、`paused`；準備好、`notChosen`、`off` 沒有這個鍵
   - `account`：`EnterpriseServer.kind`（有存著的帳號就算，登入失效也是）：`none`、`company`、`cloud`
 - 什麼時候記：Mac 在 `AppModel.refreshSummarizerProblem()` 最後呼叫 `UsageStats.shared.setState(_:)`（啟動、設定改了、key、登入狀態、暫停變了、回到 app 時本來就會重算，§34.1、§118.3）；Windows 的 `AppHost` 接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`（0.3 秒內接著來的合成一次，同 Mac 的 `settingsChanged`），啟動時也記一次。
@@ -5931,6 +5931,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | Claude Code | `error` 是 `authentication_failed`、`oauth_org_not_allowed`；`api_error_status` 401、403 | `error` 是 `rate_limit`、`billing_error`；429、402；`rate_limit_event`（`status` 是 `rejected`）的 `resetsAt` | `error` 是 `model_not_found`；404 |
 | Codex | `account/read` 的 `account` 是 null 而且 `requiresOpenaiAuth` | `account/rateLimits/read`：`rateLimitReachedType` 有值、`ordinaryUsageAllowed` 是 false、`spendControlReached` 是 true，或有一段用到 100% 而且沒有加購的點數；用到 100% 那一段的 `resetsAt`（都滿時取晚的） | `model/list` 沒有這個模型 |
 | Antigravity | `agy login --status` 結束代碼 1 | `agy usage --json` 有一份的 `remaining_fraction` 是 0；那一份的 `reset_time` | `agy models` 沒有這個模型 |
+| Grok | `grok agent stdio` 的 `initialize`：`defaultAuthMethodId` 是 null；-32000、401（`error_type` 不是 `auth_transient`） | 對話紀錄的 `error.code` 是 -32003、`http_status` 402；沒有時間 | `http_status` 404；`initialize` 的清單沒有這個模型（§154.4） |
 
 - **Claude Code**：輸出一律用 `--output-format stream-json --verbose`（原本只有附圖、邊產生邊顯示時用），`error` 在 `assistant` 那一行、`api_error_status` 在最後的 `result`，都是官方文件列的欄位；兩個都沒有時（舊版）問 `claude auth status --json` 的 `loggedIn`。2026-12-29 用 2.1.354 接假的伺服器試過 400、401、402、403、404、413、429、每週額度、500、529、沒登入、連不到。
 - **Codex**：`codex exec` 失敗一律是結束代碼 1，`--json` 的 `turn.failed` 只有訊息、沒有代號（0.180.0 的原始碼）。失敗之後問 `codex app-server`（JSON-RPC 走標準輸入輸出，它自己的桌面版、編輯器外掛用的介面；`Notes/Backends/CodexStatus.swift`）：送 `initialize`、`account/rateLimits/read`、`model/list`（含隱藏的）、`config/read`；標準輸入要開著等回答（`Subprocess.run(input:keepsInputOpen:onLine:)`、`write`、`closeInput`），收到檔案結尾它就結束、不回答。問完關掉輸入，3 秒後還在就結束它。
@@ -5974,7 +5975,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 
 ### 149.7 測試
 
-- 單元測試（Mac `CLIFailureTests`、Windows `CliFailureTests`，同樣的例子）：假的 claude、codex、agy 腳本印出實測到的那幾行，走完整個流程：沒登入、額度用完（有時間、沒時間）、模型不能用、第一次失敗第二次成功、兩次都失敗、取消、沒有網路；有圖片時第二次不帶。API 的代號用假的回應。
+- 單元測試（Mac `CLIFailureTests`、Windows `CliFailureTests`，同樣的例子；Grok 在 `GrokCLITests`、`GrokCliTests`）：假的 claude、codex、agy 腳本印出實測到的那幾行，走完整個流程：沒登入、額度用完（有時間、沒時間）、模型不能用、第一次失敗第二次成功、兩次都失敗、取消、沒有網路；有圖片時第二次不帶。API 的代號用假的回應。
 - 標準答案拿掉 `util/login-problem.json`、`util/rejects-schema.json`（沒有要比對的文字了）。
 - 真的 app：DEBUG 版 `-debugToolDirectory` 指到同樣的假腳本、API 用 `fake-llm-server.py`，看會議頁的橫幅、按鈕、通知。
 
@@ -6168,6 +6169,50 @@ Windows 的做法在 design-windows §11.104。
 
 - `MeetingCalls` 的標準答案、單元測試；`isUntouchedRecording` 的單元測試。
 - 真的 app：`meetingapp` 模擬 app 開始、停止用麥克風，`-debugRecordFile` 用檔案當錄音。DEBUG 的 `-meetingStartCountdownSeconds` 改倒數的秒數，`meetingprompts` 的 `countdown` 是開始或結束的倒數。
+
+## 154. 整理工具：Grok（grok CLI）（R185，D307、D308）
+
+Grok Build（`grok`）是 xAI 官方的命令列工具，用使用者自己的 Grok 帳號。GitHub #59。以下都是 grok 1.0.122（2026-12-31）實測的：沒登入的用空的家目錄，登入的用假的登入檔＋本機的假伺服器（`GROK_OAUTH2_ISSUER`、`GROK_CLI_CHAT_PROXY_BASE_URL`）；**還沒用真的帳號整理過**。Windows 在 design-windows §11.105。
+
+### 154.1 呼叫方式（`Notes/Backends/GrokCLI.swift`）
+
+| 項目 | 內容 |
+|---|---|
+| 執行檔 | 只認 `~/.grok/bin/grok`（官方安裝程式放的地方，Windows 另外認 WinGet 的）：npm 上有別人做的同名指令，認到會以為裝了 |
+| 參數 | `--prompt-file`、`--system-prompt-file`（暫存檔，逐字稿不放在命令列）、`--json-schema <schema>`、`--output-format json`、`--verbatim`、`-m`（有填才帶） |
+| 使用者在等（提問、測試） | 加 `--effort low`（§136.2）；沒有思考強度的模型只會警告、照跑。還沒開始對話就失敗時，再試的那一次不帶 |
+| 結果 | 標準輸出是一個 JSON 物件：`structuredOutput`；`is_error` 是 true（內容不符合 schema，結束代碼照樣是 0）算失敗 |
+| 圖片 | 不送（`sendsScreenImages` 是 false）：`--prompt-json` 附得了圖，但要整段放在命令列 |
+
+### 154.2 自己的設定資料夾（D308）
+
+- 每次在 `SHIYIN_HOME/tmp` 開一個暫存資料夾：`home/`（`GROK_HOME`）、空的 `workspace/`（工作目錄）、兩個提示詞檔，用完整個刪掉；app 被強制結束的話，下次啟動時清 `tmp`。
+- `GROK_AUTH_PATH` 指到使用者原本的登入檔（`~/.grok/auth.json`；環境變數有 `GROK_AUTH_PATH`、`GROK_HOME` 時照它的）。拾音不讀、不複製登入資料（同 R55.2），換發 token 由 grok 自己寫回那個檔；它的鎖放在登入檔旁邊，跟使用者自己開著的 grok 不會搶。
+- 好處：使用者的規則（`~/.grok/AGENTS.md`）、外掛、hooks、MCP 伺服器都不會帶進來（用原本的資料夾時，每次整理都會把他的 MCP 伺服器開起來，2.6 秒對 0.5 秒）；對話紀錄、提示詞歷史、log 都寫在暫存的資料夾，`~/.grok` 裡只有登入檔旁邊的鎖（`auth.json.lock`，grok 自己的，沒有內容）會變。
+- 環境變數關掉其他的：自動更新、記憶、背景工作流程、一句話摘要、換標題、回顧、搜尋索引、使用統計、對話上傳（`GROK_STORAGE_MODE=local`、`GROK_TELEMETRY_TRACE_UPLOAD=0`：登入後它預設可以把對話同步到帳號）、Claude／Cursor／Codex 的規則和外掛（`GROK_<工具>_<種類>_ENABLED=0`）。
+- 資料夾裡先放一份空的 `bundled/manifest.json`：grok 一小時內抓過就不再抓它的子代理範本，不放的話每次整理都重抓一份。
+- 關不掉的：每次多一個「替對話取標題」的小請求，帶提示詞開頭約 2,600 字，一樣送到 xAI；提示詞前面會加一段它自己的環境說明和兩條規則（約 2,200 字）。
+- 代價：使用者在 `~/.grok/config.toml` 寫的自訂模型、API key、公司的登入方式都不會用到，這種的改用「OpenAI 相容 API」。
+
+### 154.3 不讓它動手（D307）
+
+- `--tools todo_write --disallowed-tools todo_write,search_tool,use_tool --disable-web-search --no-subagents --no-plan --no-memory --permission-mode dontAsk`：模型收到的工具是 0 個（看過送出去的請求）。`--tools ""`、`--tools none` 沒有作用，所以先只留一個、再把它拿掉；`search_tool`、`use_tool` 是 MCP 的，要另外列。
+- 假的模型硬要它執行指令、讀 `/etc/hosts`、寫檔、用 MCP，四個都回「Tool not found」，工作目錄沒有多出檔案。
+
+### 154.4 登入、模型、失敗的原因（都照代號，§149.2）
+
+- 登入和模型清單問 `grok agent stdio`（ACP，JSON-RPC 走標準輸入輸出，編輯器接它用的介面）：只送 `initialize`，約 0.1 秒，不開對話、不花額度。`_meta.defaultAuthMethodId` 有值就是能用（`cached_token` 是登入的、`xai.api_key` 是 key），null 是沒登入；`_meta.modelState.availableModels` 是這個帳號的模型（代號、名稱）。登入過期又連不到時也是 null：再連一次它的登入伺服器（`auth.x.ai`），連得到才說沒登入（同 §95.3）。`grok whoami` 不是指令（會當成提示詞），`grok models` 的登入狀態只有一句英文，都不用。
+- 失敗的代號在這次對話的紀錄（`home/sessions/<資料夾>/<id>/updates.jsonl`，在自己的資料夾裡）：`turn_completed` 的 `error.code` 是 -32003 就是額度用完（它的原始碼寫明只給 HTTP 429 用）、-32000 是要登入；其他的看 `error.data.http_status`：402 沒有額度、404 模型不能用，別的狀態碼照一般的失敗再試。標準輸出的錯誤只有一句文字，只拿來附在說明後面。
+- 401 再看 `retry_state` 的 `error_type`：`auth_transient` 是登入還在、只是暫時換不到憑證（常是電腦剛睡醒，它自己會好）：照一般的失敗再試一次，不叫人重新登入；其他的（`auth`）才是要重新登入。
+- 一個代號都沒有（沒登入、模型名稱不對時還沒開始對話就停了）：再問一次 `initialize`，沒登入就說沒登入、清單裡沒有填的模型就說模型不能用。
+- 額度用完沒有給恢復的時間，附它自己的訊息。伺服器出錯（500）時 grok 自己會重試十幾次、好幾分鐘，照樣受 20 分鐘的上限管。
+- 登入按鈕：終端機執行 `grok login`，會開瀏覽器。
+
+### 154.5 其他地方
+
+- 沒選過整理工具時自動選的順序排在最後（claude、codex、agy、grok，R185.2）。引導放在「其他」那一段，裝了才有。
+- 統計（§30.4）：`summarizer.grok`、`errorDetail.summarizeProvider.grok`、`state.summarizer` 的 `grok`；後台加兩欄（`migrate-grok.sql`，部署新的 worker 之前先跑）。沒跑之前那幾個數字後台不收，其他照收。
+- 測試：`GrokCLITests`（參數、環境變數、結果和代號的讀法、假的 grok 走一遍登入／額度／模型／不見了的工具）；`-debugToolDirectory` 放假的 grok。
 
 ## 14. 決策紀錄
 
@@ -6418,3 +6463,5 @@ Windows 的做法在 design-windows §11.104。
 | D304 | 逐字稿一次選好幾句：⌘、⇧ 點，選取中直接點就是加入，下面浮出一條（R182、§151；2026-12-31，GitHub #64） | 平常直接點一句就選起來（像清單）：點字是要選字、雙擊是編輯，會搶走。左邊放一排核取方塊：平常用不到，每一列多一個東西。工具列加「選取」按鈕：多一個模式的入口，⌘ 點和右鍵就夠。拖曳選好幾句：跟拖曳選字分不出來。刪除前確認：可以復原的不確認（同刪一句） |
 | D305 | 點一個字從那裡播：按下去時用那一句的聲音估，不存每個字的時間（R183、§152；2026-12-31，GitHub #20） | 轉錄時把每個字的時間存起來：以前的會議、匯入的檔案、Qwen3-ASR、伺服器轉的都沒有，資料庫、封包、雲端紀錄、兩個平台都要改；whisper 給的字的時間也常差半秒以上。按下去時把那一句重新對一次（另外的模型）：要等、要多裝一個模型。只照字數分：中文差的中位數從 0.14 變 0.32 秒。平常點一下字就播：會搶走選字和雙擊編輯 |
 | D306 | 偵測到開會可以自動開始錄：預設不開、倒數 5 秒、不到 1 分鐘的丟垃圾桶、瀏覽器只用問的（R184、§153；2026-12-31，GitHub #80） | 照舊只提醒（D31）：會議多的人常忘記按，錯過的補不回來；要不要錄是他自己決定的，選單旁邊寫了要先讓與會者知道。預設就自動：沒有經過使用者同意。馬上開始、不倒數：按「這次不用」之前已經錄了。瀏覽器也自動：網頁用麥克風的不一定是會議（語音輸入、客服通話）。不到 1 分鐘的直接刪掉：萬一是真的會議就找不回來 |
+| D307 | Grok 的工具全部拿掉，不靠它的權限規則或沙箱（R185.3、§154.3；2027-01-01，GitHub #59） | 照 Antigravity 用拒絕規則（§95.2）：grok 的規則是一條一條比對指令，漏一種就動得了手。`--sandbox strict`：macOS 上不擋網路（實測）。工具一個都沒有時，模型要求什麼都回「沒有這個工具」，不用想還有哪些路 |
+| D308 | Grok 每次用自己暫存的 `GROK_HOME`，只有登入檔指到使用者的（`GROK_AUTH_PATH`）（R185.4、§154.2；2027-01-01） | 用使用者的 `~/.grok`、跑完再刪這次的對話（同 Antigravity）：每次都會啟動他的 MCP 伺服器、帶他的規則，提示詞歷史、log 要自己一個一個清。複製登入檔到暫存的資料夾：換發的 token 只能用一次，複本換了原本的就失效，使用者會被登出。`GROK_AUTH_PATH` 只寫在它的更新紀錄、不在使用說明裡：哪天拿掉會變成「沒登入」，不會變成沒有限制地執行 |

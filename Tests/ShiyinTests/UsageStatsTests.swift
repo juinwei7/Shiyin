@@ -12,6 +12,7 @@ final class UsageStatsTests: ShiyinTestCase {
             (nil, "claudeCode", .none, .init(summarizer: "claudeCode", summarizerProblem: nil, account: "none")),
             (.notInstalled(.codex), "codex", .none, .init(summarizer: "codex", summarizerProblem: "notInstalled", account: "none")),
             (.notLoggedIn(.antigravity), "antigravity", .none, .init(summarizer: "antigravity", summarizerProblem: "notLoggedIn", account: "none")),
+            (.notInstalled(.grok), "grok", .none, .init(summarizer: "grok", summarizerProblem: "notInstalled", account: "none")),
             (.missingKey(.gemini), "api", .cloud, .init(summarizer: "api", summarizerProblem: "missingKey", account: "cloud")),
             (.incomplete, "local", .none, .init(summarizer: "local", summarizerProblem: "incomplete", account: "none")),
             (nil, "enterprise", .cloud, .init(summarizer: "cloud", summarizerProblem: nil, account: "cloud")),

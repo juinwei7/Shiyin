@@ -1726,12 +1726,14 @@ enum DebugControl {
                    "shown": model.summarizerProblem.map { String(describing: $0) } ?? "",
                    "loggedIn": ["claude": CLILoginCache.loggedIn(.claude).map { $0 ? "yes" : "no" } ?? "unknown",
                                 "codex": CLILoginCache.loggedIn(.codex).map { $0 ? "yes" : "no" } ?? "unknown",
-                                "antigravity": CLILoginCache.loggedIn(.antigravity).map { $0 ? "yes" : "no" } ?? "unknown"]], to: args[1])
-        case "loginrefresh":   // loginrefresh：重新查 claude、codex、agy 的登入狀態
+                                "antigravity": CLILoginCache.loggedIn(.antigravity).map { $0 ? "yes" : "no" } ?? "unknown",
+                                "grok": CLILoginCache.loggedIn(.grok).map { $0 ? "yes" : "no" } ?? "unknown"]], to: args[1])
+        case "loginrefresh":   // loginrefresh：重新查 claude、codex、agy、grok 的登入狀態
             Task {
                 await CLILogin.refresh(.claude)
                 await CLILogin.refresh(.codex)
                 await CLILogin.refresh(.antigravity)
+                await CLILogin.refresh(.grok)
             }
         case "listmodels":  // listmodels <整理工具> <結果.json>：設定頁「選擇」用的模型清單
             if let provider = LLMProvider(rawValue: args[1]) {
@@ -2092,6 +2094,7 @@ enum DebugControl {
                       "codex": Paths.locateTool("codex").map { ["path": $0.url.path, "desktopApp": $0.desktopApp ?? "",
                                                                 "extraPath": $0.extraPath] } as Any,
                       "agy": Paths.findTool("agy")?.path as Any,
+                      "grok": Paths.findTool("grok")?.path as Any,
                       "claudeDesktop": DesktopApps.hasClaude],
             "transcriptionEngine": AppSettings.transcriptionEngine,
             "textSize": TextSize.level,   // 會議內容的文字大小（design §38.5）

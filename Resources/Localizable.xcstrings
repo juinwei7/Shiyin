@@ -2633,6 +2633,91 @@
         }
       }
     },
+    "Grok 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 API 或其他整理工具。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok 的用量额度用完了，等恢复后再试，或到设置 → 整理工具先换成 API 或其他整理工具。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok is out of usage until it resets. Try again then, or switch to an API or another summarizer in Settings → Summarizer."
+          }
+        }
+      }
+    },
+    "Grok 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：grok login）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok 还没登录或登录已过期，请重新登录后再试一次（终端命令：grok login）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok isn’t signed in, or its sign-in has expired. Sign in again and try once more (Terminal command: grok login)."
+          }
+        }
+      }
+    },
+    "Grok 還沒登入，登入之後才能整理（終端機指令：grok login）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok 还没登录，登录之后才能整理（终端命令：grok login）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok isn’t signed in. Sign in to summarize (Terminal command: grok login)."
+          }
+        }
+      }
+    },
+    "Grok（grok CLI）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok（grok CLI）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok (grok CLI)"
+          }
+        }
+      }
+    },
+    "Grok（這台 Mac 已經裝了 grok CLI）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok（这台 Mac 已经装了 grok CLI）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok (grok CLI is installed on this Mac)"
+          }
+        }
+      }
+    },
     "Groq、OpenRouter、Ollama、LM Studio；網址和 key 到設定填": {
       "extractionState": "manual",
       "localizations": {
@@ -3966,19 +4051,19 @@
         }
       }
     },
-    "「整理工具」：選 Claude、Codex、Antigravity（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。": {
+    "「整理工具」：選 Claude、Codex、Antigravity、Grok（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“整理工具”：选 Claude、Codex、Antigravity（需要先安装并登录对应的 CLI），或填 Anthropic、OpenAI 的 API key。觉得整理太慢，可以在“模型”填比较快的模型，例如 sonnet。“模板”那一页内建五种；也可以复制一份来改，或自己添加段落与指示。"
+            "value": "“整理工具”：选 Claude、Codex、Antigravity、Grok（需要先安装并登录对应的 CLI），或填 Anthropic、OpenAI 的 API key。觉得整理太慢，可以在“模型”填比较快的模型，例如 sonnet。“模板”那一页内建五种；也可以复制一份来改，或自己添加段落与指示。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Summarizer: choose Claude, Codex, or Antigravity (install and sign in to the CLI first), or enter an Anthropic or OpenAI API key. If summarizing feels slow, enter a faster model under Model, such as sonnet. The Templates page has five built in; copy one to customize it, or add your own sections and instructions."
+            "value": "Summarizer: choose Claude, Codex, Antigravity, or Grok (install and sign in to the CLI first), or enter an Anthropic or OpenAI API key. If summarizing feels slow, enter a faster model under Model, such as sonnet. The Templates page has five built in; copy one to customize it, or add your own sections and instructions."
           }
         }
       }
@@ -5178,19 +5263,19 @@
         }
       }
     },
-    "不需要另外安裝任何工具。要整理會議紀錄的話，安裝並登入 claude、codex 或 agy，或準備 Anthropic、OpenAI 的 API key": {
+    "不需要另外安裝任何工具。要整理會議紀錄的話，安裝並登入 claude、codex、agy 或 grok，或準備 Anthropic、OpenAI 的 API key": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不需要另外安装任何工具。要整理会议记录的话，安装并登录 claude、codex 或 agy，或准备 Anthropic、OpenAI 的 API key"
+            "value": "不需要另外安装任何工具。要整理会议记录的话，安装并登录 claude、codex、agy 或 grok，或准备 Anthropic、OpenAI 的 API key"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing else to install. To summarize meetings, install and sign in to claude, codex, or agy, or have an Anthropic or OpenAI API key"
+            "value": "Nothing else to install. To summarize meetings, install and sign in to claude, codex, agy, or grok, or have an Anthropic or OpenAI API key"
           }
         }
       }
@@ -21864,6 +21949,23 @@
         }
       }
     },
+    "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 xAI（Grok）。錄音檔不會送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理、提问、猜说话人时会把文字稿内容、你的笔记、词汇表和会议基本资料送到 xAI（Grok）。录音文件不会送出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When summarizing, answering questions, or guessing speakers, the transcript text, your notes, glossary, and basic meeting details are sent to xAI (Grok). Audio files are not sent."
+          }
+        }
+      }
+    },
     "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到你填的網址。錄音檔不會送出。": {
       "extractionState": "manual",
       "localizations": {
@@ -28168,6 +28270,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uses your Google account, no extra charge (weekly usage limit)"
+          }
+        }
+      }
+    },
+    "用你的 Grok 帳號，不另外收費（有用量額度）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用你的 Grok 账号，不另外收费（有用量额度）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses your Grok account, no extra charge (usage limits apply)"
           }
         }
       }
@@ -35138,6 +35257,23 @@
         }
       }
     },
+    "這台 Mac 找不到 grok。沒有在用 Grok 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 找不到 grok。没有在用 Grok 的话，请到设置 → 整理工具改用 API（填 API key）或选“不整理”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "grok wasn’t found on this Mac. If you don’t use Grok, switch to an API (enter an API key) or choose Don’t Summarize in Settings → Summarizer"
+          }
+        }
+      }
+    },
     "這台 Mac 沒有安裝 Claude Code（命令列版），安裝方法在下面": {
       "extractionState": "manual",
       "localizations": {
@@ -35202,6 +35338,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台 Mac 没有安装 codex：没有在用 Codex 的话，请改选 API"
+          }
+        }
+      }
+    },
+    "這台 Mac 沒有安裝 grok：沒有在用 Grok 的話，請改選 API": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 没有安装 grok：没有在用 Grok 的话，请改选 API"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "grok isn't installed on this Mac. If you don't use Grok, choose an API instead"
           }
         }
       }

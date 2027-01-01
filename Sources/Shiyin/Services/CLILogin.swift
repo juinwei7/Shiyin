@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Claude Code、Codex、Antigravity 的登入狀態與重新登入（3.1.2，使用者回報：登入過期時只看到英文錯誤，不知道怎麼辦）
+/// Claude Code、Codex、Antigravity、Grok 的登入狀態與重新登入（3.1.2，使用者回報：登入過期時只看到英文錯誤，不知道怎麼辦）
 @MainActor
 enum CLILogin {
     struct Status: Equatable {
@@ -50,6 +50,9 @@ enum CLILogin {
             guard let output, output.reason == .exit, output.status == 0 || output.status == 1 else { return nil }
             if output.status == 0 { return Status(loggedIn: true, detail: "") }
             return await NetworkStatus.reaches(AntigravityCLI.signInServer) ? Status(loggedIn: false, detail: "") : nil
+        case .grok:
+            guard let exe = Paths.findTool("grok"), let signedIn = await GrokStatus.signedIn(exe) else { return nil }
+            return Status(loggedIn: signedIn, detail: "")
         default:
             return nil
         }
@@ -79,7 +82,11 @@ enum CLILogin {
             return
         }
         let exe = location.url
-        let arguments = provider == .codex ? "login" : provider == .antigravity ? AntigravityCLI.loginArguments : "auth login"
+        let arguments = switch provider {
+        case .codex, .grok: "login"
+        case .antigravity: AntigravityCLI.loginArguments
+        default: "auth login"
+        }
         let intro = provider == .antigravity ? AntigravityCLI.loginIntro
             : String(localized: "拾音：正在打開瀏覽器登入 \(provider.shortLabel)。登入完成後，回到拾音按「重試」或「測試整理工具」。")
         let done = String(localized: "完成後可以關掉這個視窗。")

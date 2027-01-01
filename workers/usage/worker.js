@@ -28,6 +28,8 @@ const USAGE_DICTS = {
     enterprise: 'summarizer_enterprise',
     // 5.4 加（R121.8）：整理工具是 Antigravity（agy CLI）；舊版 app 沒有就當 0
     antigravity: 'summarizer_antigravity',
+    // 2027-01-01 加（R185、design §154.5）：整理工具是 Grok（grok CLI）；舊版 app 沒有就當 0
+    grok: 'summarizer_grok',
   },
   // 2026-10-23 加（R41.7、§31.3）：舊版 app 沒有這組就全部當 0
   review: { answered: 'review_answered', confirmed: 'review_confirmed', skipped: 'review_skipped' },
@@ -64,7 +66,7 @@ const ERROR_DETAIL_DICTS = {
   },
   summarizeProvider: {
     claudeCode: 'summarize_err_claude_code', codex: 'summarize_err_codex', api: 'summarize_err_api', local: 'summarize_err_local',
-    enterprise: 'summarize_err_enterprise', antigravity: 'summarize_err_antigravity',
+    enterprise: 'summarize_err_enterprise', antigravity: 'summarize_err_antigravity', grok: 'summarize_err_grok',
   },
 };
 const ERROR_DETAIL_NUMBERS = { summarizeDraft: 'summarize_err_draft' };
@@ -78,7 +80,7 @@ const SUMMARIZE_OTHER_KEYS = [
 const STATE = {
   summarizer: {
     column: 'state_summarizer',
-    values: ['notChosen', 'off', 'claudeCode', 'codex', 'antigravity', 'api', 'local', 'cloud', 'enterprise'],
+    values: ['notChosen', 'off', 'claudeCode', 'codex', 'antigravity', 'grok', 'api', 'local', 'cloud', 'enterprise'],
   },
   summarizerProblem: {
     column: 'state_summarizer_problem',

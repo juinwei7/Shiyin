@@ -43,7 +43,7 @@ struct ProviderSettings: View {
                 if $0 == LLMProvider.enterprise.rawValue { AppSettings.rememberLocalProvider() }
                 storedProvider = $0
             })) {
-                // 這台 Mac 沒有 claude、codex、agy 時才有：選它等於清掉設定，回到「還沒設定」
+                // 這台 Mac 沒有 claude、codex、agy、grok 時才有：選它等於清掉設定，回到「還沒設定」
                 if AppSettings.detectedProvider == .none { Text("之後再設定（先不整理）").tag("") }
                 // 沒安裝的 CLI 不能選（R45.3）；目前選的就是它時照樣顯示
                 // 公司：登入了企業伺服器、公司有提供整理才出現（R51.1、D124；登入在進階）
@@ -63,6 +63,7 @@ struct ProviderSettings: View {
                         if Paths.findTool(cliName) == nil {
                             Text(current == .codex ? "這台 Mac 沒有安裝 codex：沒有在用 Codex 的話，請改選 API"
                                  : current == .antigravity ? "這台 Mac 沒有安裝 agy：沒有在用 Antigravity 的話，請改選 API"
+                                 : current == .grok ? "這台 Mac 沒有安裝 grok：沒有在用 Grok 的話，請改選 API"
                                  : showClaudeHint ? "這台 Mac 沒有安裝 Claude Code（命令列版），安裝方法在下面"
                                  : "這台 Mac 沒有安裝 claude：沒有在用 Claude Code 的話，請改選 API")
                                 .foregroundStyle(.secondary)
@@ -371,7 +372,7 @@ struct ProviderSettings: View {
         case .openaiCompatible: OpenAICompatibleAPI.normalized(baseURL) != nil
         case .enterprise: EnterpriseServer.shared.isSignedIn
         // CLI 的模型清單問它自己（R121.6、R179）
-        case .claude, .codex, .antigravity: current.cliName.flatMap { Paths.locateTool($0) } != nil
+        case .claude, .codex, .antigravity, .grok: current.cliName.flatMap { Paths.locateTool($0) } != nil
         default: current.usesAPIKey && keySaved
         }
     }
@@ -481,6 +482,8 @@ struct ProviderSettings: View {
             return String(localized: "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Google（Gemini）。錄音檔不會送出。")
         case .antigravity:
             return String(localized: "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 Google（Antigravity）。錄音檔不會送出。")
+        case .grok:
+            return String(localized: "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到 xAI（Grok）。錄音檔不會送出。")
         case .enterprise:
             // 送到公司的伺服器，再由公司設定的模型整理（R51.4、design §36.5）
             let host = EnterpriseServer.shared.host

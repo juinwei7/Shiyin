@@ -72,7 +72,7 @@ final class APIKeyHintTests: ShiyinTestCase {
     }
 
     func testToolsWithoutAKeyAreQuiet() {
-        for provider in [LLMProvider.claude, .codex, .antigravity, .enterprise, .none] {
+        for provider in [LLMProvider.claude, .codex, .antigravity, .grok, .enterprise, .none] {
             XCTAssertNil(message("sk-ant-api03-abcdef", provider, url: "https://api.groq.com/openai/v1"))
         }
     }

@@ -2,7 +2,7 @@ import Foundation
 
 /// 整理工具還沒準備好的原因（R45.1、design §34.1、D112）。判斷不送請求、不花額度、不讀鑰匙圈的內容
 enum SummarizerProblem: Equatable {
-    /// 沒選過、也沒有 claude、codex、agy（R35、R121.3）
+    /// 沒選過、也沒有 claude、codex、agy、grok（R35、R121.3、R185.2）
     case notChosen
     /// 使用者選了「不整理」
     case off
@@ -32,6 +32,7 @@ enum SummarizerProblem: Equatable {
             switch provider {
             case .codex: return String(localized: "Codex 還沒登入，登入之後才能整理（終端機指令：codex login）。")
             case .antigravity: return String(localized: "Antigravity 還沒登入，登入之後才能整理（終端機指令：agy）。")
+            case .grok: return String(localized: "Grok 還沒登入，登入之後才能整理（終端機指令：grok login）。")
             default: return String(localized: "Claude Code 還沒登入，登入之後才能整理（終端機指令：claude auth login）。")
             }
         case .missingKey(let provider): return String(localized: "還沒有填 \(provider.shortLabel) 的 API key，請到設定 → 整理工具填寫")
@@ -70,7 +71,7 @@ extension AppSettings {
         let provider = self.provider
         switch provider {
         case .none: return .off
-        case .claude, .codex, .antigravity:
+        case .claude, .codex, .antigravity, .grok:
             if Paths.findTool(provider.cliName ?? "") == nil { return .notInstalled(provider) }
             if CLILoginCache.loggedIn(provider) == false { return .notLoggedIn(provider) }
         case .anthropic, .openai, .gemini:
@@ -89,7 +90,7 @@ extension AppSettings {
     @MainActor static var summarizerReady: Bool { summarizerProblem == nil }
 }
 
-/// claude、codex、agy 登入狀態的快取（§34.1）。只有明確查到「沒有登入」才算沒準備好；還沒查或看不出來是 nil
+/// claude、codex、agy、grok 登入狀態的快取（§34.1）。只有明確查到「沒有登入」才算沒準備好；還沒查或看不出來是 nil
 @MainActor
 enum CLILoginCache {
     private static var values: [LLMProvider: Bool] = [:]

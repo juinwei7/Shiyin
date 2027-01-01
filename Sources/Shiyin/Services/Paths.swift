@@ -44,6 +44,9 @@ enum Paths {
         (NSHomeDirectory() as NSString).appendingPathComponent(".local/bin"),
     ]
 
+    /// grok 只認官方安裝程式放的地方：npm 上有別人做的同名指令，會裝在 toolDirectories（design §154.1）
+    private static let grokDirectory = (NSHomeDirectory() as NSString).appendingPathComponent(".grok/bin")
+
     /// 找到的外部工具（design §37.1）
     struct ToolLocation: Equatable {
         let url: URL
@@ -62,8 +65,8 @@ enum Paths {
     /// 先找使用者自己裝的（toolDirectories），codex 找不到時再找 Codex 桌面版附的（R55.1）
     static func locateTool(_ name: String) -> ToolLocation? {
         #if DEBUG
-        // -debugNoCLI YES：當成沒有安裝 claude、codex、agy（包括桌面版附的），在裝了 CLI 的電腦上測（design §19.6）
-        if ["claude", "codex", "agy"].contains(name) && UserDefaults.standard.bool(forKey: "debugNoCLI") { return nil }
+        // -debugNoCLI YES：當成沒有安裝 claude、codex、agy、grok（包括桌面版附的），在裝了 CLI 的電腦上測（design §19.6）
+        if ["claude", "codex", "agy", "grok"].contains(name) && UserDefaults.standard.bool(forKey: "debugNoCLI") { return nil }
         // -debugToolDirectory <資料夾>：先找這個資料夾，用假的 claude、codex 測（design §40.3）
         if let debugDir = UserDefaults.standard.string(forKey: "debugToolDirectory"), !debugDir.isEmpty {
             let path = (debugDir as NSString).appendingPathComponent(name)
@@ -77,7 +80,7 @@ enum Paths {
         let skipInstalled = false
         #endif
         if !skipInstalled {
-            for dir in toolDirectories {
+            for dir in name == "grok" ? [grokDirectory] : toolDirectories {
                 let path = (dir as NSString).appendingPathComponent(name)
                 if FileManager.default.isExecutableFile(atPath: path) {
                     return ToolLocation(url: URL(fileURLWithPath: path), extraPath: [], desktopApp: nil, appURL: nil)

@@ -2,15 +2,16 @@ import Foundation
 
 enum LLMProvider: String, CaseIterable, Identifiable {
     /// enterprise：公司的企業伺服器（R51、design §36.3），選單一直有（D124），模型由公司的後台設定
-    case claude, codex, antigravity, anthropic, openai, gemini, openaiCompatible, enterprise, none
+    case claude, codex, antigravity, grok, anthropic, openai, gemini, openaiCompatible, enterprise, none
     var id: String { rawValue }
 
-    /// 使用者自己安裝、登入的命令列工具（claude、codex、agy）的執行檔名稱；API、公司、不整理是 nil
+    /// 使用者自己安裝、登入的命令列工具（claude、codex、agy、grok）的執行檔名稱；API、公司、不整理是 nil
     var cliName: String? {
         switch self {
         case .claude: return "claude"
         case .codex: return "codex"
         case .antigravity: return "agy"
+        case .grok: return "grok"
         default: return nil
         }
     }
@@ -24,8 +25,8 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         switch self {
         case .claude, .codex, .anthropic, .openai, .gemini: true
         case .openaiCompatible: AppSettings.compatibleSendsImages
-        // agy 一次跑完的模式不能附圖（R121.5）
-        case .antigravity, .enterprise, .none: false
+        // agy 一次跑完的模式不能附圖（R121.5）；grok 要把整張圖放在命令列（design §154.1）
+        case .antigravity, .grok, .enterprise, .none: false
         }
     }
 
@@ -34,6 +35,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .claude: return String(localized: "Claude（claude CLI）")
         case .codex: return String(localized: "Codex（codex CLI）")
         case .antigravity: return String(localized: "Antigravity（agy CLI）")
+        case .grok: return String(localized: "Grok（grok CLI）")
         case .anthropic: return "Anthropic API"
         case .openai: return "OpenAI API"
         case .gemini: return "Gemini API"
@@ -49,6 +51,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .claude: return "Claude"
         case .codex: return "Codex"
         case .antigravity: return "Antigravity"
+        case .grok: return "Grok"
         case .anthropic: return "Anthropic API"
         case .openai: return "OpenAI API"
         case .gemini: return "Gemini API"
@@ -156,6 +159,7 @@ enum LLMError: LocalizedError {
             switch name {
             case "codex": return String(localized: "這台 Mac 找不到 codex。沒有在用 Codex 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」")
             case "agy": return String(localized: "這台 Mac 找不到 agy。沒有在用 Antigravity 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」")
+            case "grok": return String(localized: "這台 Mac 找不到 grok。沒有在用 Grok 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」")
             default: return String(localized: "這台 Mac 找不到 claude。沒有在用 Claude Code 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」")
             }
         case .notLoggedIn(let name):
@@ -166,6 +170,7 @@ enum LLMError: LocalizedError {
             switch name {
             case "codex": return String(localized: "Codex 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：codex login）。")
             case "agy": return String(localized: "Antigravity 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：agy）。")
+            case "grok": return String(localized: "Grok 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：grok login）。")
             default: return String(localized: "Claude Code 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：claude auth login）。")
             }
         case .missingKey(let name): return String(localized: "還沒有填 \(name) 的 API key，請到設定 → 整理工具填寫")
@@ -246,7 +251,7 @@ protocol LLMBackend {
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data
     /// 同 generateJSON，回答邊產生邊顯示（design §136.1）：onPartial 收到「到目前為止的 JSON 原文」（整段），哪個執行緒都可能。
-    /// 預設直接呼叫 generateJSON、不會有 onPartial（Codex、Antigravity、Gemini、企業伺服器）
+    /// 預設直接呼叫 generateJSON、不會有 onPartial（Codex、Antigravity、Grok、Gemini、企業伺服器）
     func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                     onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data
     /// 可用的模型，給設定頁選；不支援或失敗回空陣列
@@ -268,6 +273,7 @@ extension LLMProvider {
         case .claude: return ClaudeCLI(model: model)
         case .codex: return CodexCLI(model: model)
         case .antigravity: return AntigravityCLI(model: model)
+        case .grok: return GrokCLI(model: model)
         case .anthropic: return AnthropicAPI(model: model.isEmpty ? defaultModel : model)
         case .openai: return OpenAIAPI(model: model.isEmpty ? defaultModel : model)
         case .gemini: return GeminiAPI(model: model.isEmpty ? defaultModel : model)
@@ -374,11 +380,12 @@ enum LLMClient {
         await provider.backend(model: "")?.listModels() ?? []
     }
 
-    /// 同 listModels，帶名稱和建議：Claude Code、Codex 有（R179），其他的名稱就是代號
+    /// 同 listModels，帶名稱和建議：Claude Code、Codex（R179）、Grok 有，其他的名稱就是代號
     static func listModelChoices(_ provider: LLMProvider) async -> [LLMModelChoice] {
         switch provider {
         case .claude: await ClaudeCLI(model: "").listChoices()
         case .codex: await CodexCLI(model: "").listChoices()
+        case .grok: await GrokCLI(model: "").listChoices()
         default: await listModels(provider).map { LLMModelChoice(id: $0, name: $0) }
         }
     }

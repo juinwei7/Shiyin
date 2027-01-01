@@ -98,12 +98,13 @@ enum AppSettings {
         return previous == LLMProvider.none.rawValue ? previous : nil
     }
 
-    /// 沒選過時自動用這台 Mac 上有的 CLI（先 claude、再 codex、最後 agy），都沒有就先不整理（R35.1、R121.3、design §19.6）。
+    /// 沒選過時自動用這台 Mac 上有的 CLI（claude、codex、agy、grok 的順序），都沒有就先不整理（R35.1、R121.3、R185.2、design §19.6）。
     /// 每次都重新找：之後裝了 CLI 就自動用上
     static var detectedProvider: LLMProvider {
         if Paths.findTool("claude") != nil { return .claude }
         if Paths.findTool("codex") != nil { return .codex }
         if Paths.findTool("agy") != nil { return .antigravity }
+        if Paths.findTool("grok") != nil { return .grok }
         return .none
     }
 
