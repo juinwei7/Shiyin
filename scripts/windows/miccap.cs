@@ -9,7 +9,7 @@
 //   miccap spawn <exe> <秒>     打開同一個資料夾的另一個程式收音（像 Teams 的網頁由 msedgewebview2 收音）
 //   miccap idle <秒>            只開著、不收音
 // 收到多少寫在旁邊的 <程式名稱>.log：麥克風的清單、收到的位元組數，或錯誤
-#pragma warning disable CA1416 // 只在 Windows 上跑
+#pragma warning disable CA1416, CS0618 // 只在 Windows 上跑；測試工具用舊的 WasapiCapture 就夠
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;

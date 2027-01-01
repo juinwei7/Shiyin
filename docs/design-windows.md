@@ -1339,7 +1339,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 當掉時：WER LocalDumps 把 `Shiyin.exe` 的 dump 寫到 `C:\dumps`，用 `dotnet-dump analyze` 看（`clrstack -all`、`pe`）。DEBUG 版另外把每個例外記在 `%TEMP%\shiyin-exceptions.log`（含呼叫堆疊）。
 - 從 Mac 操作：`sync.sh` 把工作目錄（git 追蹤和還沒加的檔案）同步到 `C:\src`（不用共用資料夾：桌面有 iCloud）；`ssh.sh`、`run.sh` 在 SSH 的工作階段跑 PowerShell（建置、測試）；`ps/rebuild.ps1` 重建 DEBUG 版；`ctl.sh` 送控制通道的指令。Mac 上的本機伺服器（假的整理工具、更新檔）用 `ssh -R <埠>:127.0.0.1:<埠>` 讓虛擬機從 127.0.0.1 連過來。
 - 虛擬機**沒有音效裝置**：WASAPI 的錄音、換裝置、播放的聲音都測不到，錄音用 `record-sim`；真的麥克風、電腦聲音要使用者的電腦（W0.3）。
-- 要驗「有程式在用麥克風」、真的錄音走一遍時，暫時加一張沒有聲音的假音效卡（2026-12-31 驗 R184 用的）：
+- 要驗「有程式在用麥克風」、真的錄音走一遍時，暫時加一張沒有聲音的假音效卡（驗 R184 用的）：
   - 虛擬機先關機，用 AppleScript 把 UTM 的 `qemu additional arguments` 設成六個字串：`-audiodev`、`none,id=fakesnd`、`-device`、`intel-hda`、`-device`、`hda-duplex,audiodev=fakesnd`（一個參數一個字串，合在一起不會動），再 `update configuration`。麥克風的名稱是「Line In (High Definition Audio Device)」，收到的都是靜音。測完一樣先關機、設回空的。
   - 假的會議 app：`scripts/windows/miccap.cs`，改名成 `zoom.exe`、`ms-teams.exe` 就會被當成那個 app；Teams 的網頁由 `msedgewebview2.exe` 收音，用 `spawn` 擺。拾音看到什麼用 `micusage` 看（§12.4）。
   - 測完刪掉 `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged` 裡這些程式的紀錄，不然之後會被當成用過麥克風的 app。
