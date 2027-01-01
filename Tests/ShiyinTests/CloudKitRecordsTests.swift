@@ -28,6 +28,12 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         return CloudAudio.Encoded(url: url, bytes: Int64(text.utf8.count), sha256: try CloudAudio.sha256(url), channels: 1)
     }
 
+    /// 下載回來的檔案在系統的暫存資料夾，用的人自己刪
+    private func downloaded(_ url: URL) -> URL {
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
     private func device(_ store: FakeCloudKitStore) -> CloudKitRecordsRemote {
         CloudKitRecordsRemote(store: store, cache: CloudKitCache())
     }
@@ -40,7 +46,7 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         else { return XCTFail("推") }
         let keyA = try await a.key(), keyB = try await b.key()
         XCTAssertEqual(keyA.withUnsafeBytes { Data($0) }, keyB.withUnsafeBytes { Data($0) })
-        let content = try await b.content("m1", revision: 1)
+        let content = downloaded(try await b.content("m1", revision: 1))
         XCTAssertEqual(try String(contentsOf: content, encoding: .utf8), "機密的逐字稿")
         let stored = try XCTUnwrap(store.assetData("m1", "content"))
         XCTAssertNil(stored.range(of: Data("機密的逐字稿".utf8)))
@@ -55,8 +61,8 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         let wrong = CloudAudio.Encoded(url: original, bytes: 15, sha256: "壓縮檔的 sha", channels: 1)
         guard case .done = try await a.put("m1", base: 0, meta: ["title": "週會"], content: try file("內容"), audio: .file(wrong))
         else { return XCTFail("推") }
-        let downloaded = try await b.audio("m1", revision: 1, sha: "壓縮檔的 sha")
-        XCTAssertEqual(try String(contentsOf: downloaded, encoding: .utf8), "原始的錄音")
+        let recording = downloaded(try await b.audio("m1", revision: 1, sha: "壓縮檔的 sha"))
+        XCTAssertEqual(try String(contentsOf: recording, encoding: .utf8), "原始的錄音")
     }
 
     /// 推新的、拉得到、沿用錄音、版本對不上是衝突、錄音換了舊的 sha 拿不到
@@ -74,7 +80,7 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         XCTAssertEqual(page.records.first?.revision, 1)
         XCTAssertEqual(page.records.first?.meta["title"] as? String, "週會")
         XCTAssertEqual(page.records.first?.audioSha, voice.sha256)
-        let audio1 = try await remote.audio("m1", revision: 1, sha: voice.sha256)
+        let audio1 = downloaded(try await remote.audio("m1", revision: 1, sha: voice.sha256))
         XCTAssertEqual(try String(contentsOf: audio1, encoding: .utf8), "錄音一")
 
         // 改了內容、錄音沿用
@@ -84,7 +90,7 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         page = try await remote.changes(since: "0")
         XCTAssertEqual(page.records.first?.audioSha, voice.sha256)
         XCTAssertEqual(page.records.first?.meta["title"] as? String, "週會（改）")
-        let content2 = try await remote.content("m1", revision: 2)
+        let content2 = downloaded(try await remote.content("m1", revision: 2))
         XCTAssertEqual(try String(contentsOf: content2, encoding: .utf8), "內容二")
 
         // 另一台以為還是版本 1：衝突，回遠端的版本
@@ -162,7 +168,7 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         XCTAssertEqual(usage?.count, 0)
         // 金鑰留著：清掉之後再推的別台解得開
         _ = try await remote.put("m3", base: 0, meta: [:], content: try file("新的"), audio: .none)
-        let content = try await device(store).content("m3", revision: 1)
+        let content = downloaded(try await device(store).content("m3", revision: 1))
         XCTAssertEqual(try String(contentsOf: content, encoding: .utf8), "新的")
     }
 

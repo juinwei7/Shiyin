@@ -223,6 +223,9 @@ struct GrokStatus: Equatable {
         })
     }
 
+    /// 等多久（測試會改）
+    static var patience = 15.0
+
     /// 標準輸入要開著等回答；15 秒沒有回答是 nil
     static func ask(_ exe: URL) async -> GrokStatus? {
         guard let home = try? Paths.makeTempDirectory() else { return nil }
@@ -230,7 +233,7 @@ struct GrokStatus: Equatable {
         try? GrokCLI.prepare(home: home)
         let process = Subprocess(exe, ["agent", "stdio"], environment: GrokCLI.environment(home: home.path), directory: FileManager.default.temporaryDirectory)
         let status = OSAllocatedUnfairLock<GrokStatus?>(initialState: nil)
-        _ = try? await process.run(input: Data((hello + "\n").utf8), keepsInputOpen: true, timeout: 15) { line in
+        _ = try? await process.run(input: Data((hello + "\n").utf8), keepsInputOpen: true, timeout: patience) { line in
             guard let answer = parse(line) else { return }
             status.withLock { $0 = answer }
             // 問完了：關掉輸入它就會結束；3 秒還在就結束它

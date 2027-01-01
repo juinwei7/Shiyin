@@ -163,6 +163,7 @@ final class UpdaterTests: ShiyinTestCase {
         let script = try Updater.launchReplacement(staged: staged, target: target, work: work, relaunch: false, expected: expected, pid: exitedPid(),
                                                    environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"])
         script.waitUntilExit()
+        if let file = script.arguments?.first { try? FileManager.default.removeItem(atPath: file) }
     }
 
     private func leftovers(_ target: URL) -> [String] {

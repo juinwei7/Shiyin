@@ -9,6 +9,7 @@ class ShiyinTestCase: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ShiyinTests-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         setenv("SHIYIN_HOME", url.path, 1)
+        atexit { try? FileManager.default.removeItem(at: ShiyinTestCase.home) }   // 跑完整份刪掉，不然一次留幾 MB
         return url
     }()
 

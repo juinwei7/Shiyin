@@ -362,7 +362,11 @@ final class GrokCLITests: ShiyinTestCase {
 
     /// 登入狀態、設定頁的模型清單；沒登入時清單是空的（它會列內建的那幾個）
     func testStatusAndModels() async throws {
+        let before = try FileManager.default.contentsOfDirectory(atPath: Paths.tmpDir.path)
+        // 一直不回答：等到時間到
+        GrokStatus.patience = 0.5
         var status = await CLILogin.status(.grok)
+        GrokStatus.patience = 15
         XCTAssertNil(status)
         try write("hello.out", Self.hello(#""cached_token""#))
         status = await CLILogin.status(.grok)
@@ -378,6 +382,6 @@ final class GrokCLITests: ShiyinTestCase {
         status = await CLILogin.status(.grok)
         XCTAssertNil(status)
         // 問完的暫存資料夾都刪了
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: Paths.tmpDir.path), [])
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: Paths.tmpDir.path)), Set(before))
     }
 }
