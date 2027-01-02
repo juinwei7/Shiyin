@@ -1594,7 +1594,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 照 Mac 做的：R160.2 說話者的「重新命名…」用詞和同一個對話框（頁首、「+N」、逐字稿點名字都開同一個，有「不是他」「合併到」「復原」）；R160.3 移到垃圾桶不確認；R160.4 刪除我的聲音、自訂範本要確認；R160.5 編輯會議資訊的儲存；R160.7 停用寫原因（`ToolTipService.ToolTip`）；R160.8 用詞；R160.10 空白頁；R160.11 用詞修正的處數（共用 `AppDatabase.CountOccurrences`，Mac、Windows 同一套規則）；R160.12 首次設定的整理工具；R160.14 `AutomationProperties.Name`。
 - 看 Windows 實際有沒有同樣問題再改的：R160.6（選取、焦點的顏色）、R160.9（搜尋結果的點擊、選取）、R160.13（播放中重畫）。沒有就在提交說明寫查過了。
 - 做法：
-  - 重新命名說話者是 `Dialogs.RenameSpeaker`（`RenameDialog.cs`，取代 `DetailView` 的 `SpeakerRenameFlyout` 和 `TranscriptTab` 的 `RenameFlyout`）；「儲存」能不能按、說明行是 `Renaming.CanSaveSpeaker`、`SpeakerHint`（純函式、有測試）。按了的動作在對話框關掉後才做。設定「說話者」頁的「重新命名…」用側欄同一個重新命名的對話框（`Dialogs.Rename(owner, state, target)`，開在設定視窗）。
+  - 重新命名說話者是 `Dialogs.RenameSpeaker`（`RenameDialog.cs`，取代 `DetailView` 的 `SpeakerRenameFlyout` 和 `TranscriptTab` 的 `RenameFlyout`）；「儲存」能不能按、說明行是 `Renaming.CanSaveSpeaker`、`SpeakerHint`（純函式、有測試）。名字欄是人物 typeahead（同 Mac，R160.2）：來源只有 `PeopleOverview`；聚焦列出全部、打字後 `Renaming.SpeakerPeopleSuggestions` 過濾排序；列是小頭像加名字；點選填入 canonical 名字、不儲存；↑↓ 亮選、Enter 填入、Esc 只收合列表；大約 6 列高其餘捲動；沒有人物時只有輸入框。按了的動作在對話框關掉後才做。設定「說話者」頁的「重新命名…」用側欄同一個重新命名的對話框（`Dialogs.Rename(owner, state, target)`，開在設定視窗）。
   - 移到垃圾桶：`MainWindow.Trash` 直接 `MoveToTrash`；只選一場而且正在錄音時原因走 `Notice`（底部提示），多選時照舊是錯誤。
   - 停用寫原因：WinUI 停用的元件收不到滑鼠、自己的工具提示不會出現，按鈕包一層透明底的 `Border`、工具提示掛在外層（`Ui.Reasoned`、`Ui.SetReason`），無障礙的 `HelpText` 也是原因；選單項目寫在右邊（`MenuLook.Reason`，同「移到」裡不能放的資料夾）。
   - 用詞修正的處數：`AppDatabase.CountOccurrences`（規則同 `Replace`，不寫入），輸入後 0.2 秒算；說明文字 `AppController.ReplacePreviewText`。提問的例子 `AskSuggestions`（`Asking.cs`）。

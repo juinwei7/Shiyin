@@ -5309,7 +5309,8 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 ### 135.2 重新命名說話者（`RenameSpeakerSheet`）
 
 - 新的彈窗取代 `RenameSpeakerForm` 和 `MeetingDetailView.renameForm` 兩個 popover：`AppModel.renamingSpeaker: Int?`（目前會議的說話者），主視窗 `.sheet(item:)` 打開。頁首的名字、「+N」的選單、逐字稿點名字、右鍵的「重新命名…」都設這個值。
-- 內容：`SheetHeader`（標題「重新命名說話者」，說明「整場逐字稿和之後的會議紀錄都會用這個名字。」，自動帶入時前面加「這個名字是拾音認出聲音後自動帶入的。」）、名字、`LearnVoiceToggle`（可以學聲音、名字不是預設時）；左下「不是他」（自動帶入時）、「合併到」（`MenuPillButton`，子選單不加「…」）；右下「取消」「儲存」（空白、沒改時停用）；有可以復原的調整時，說明下面一行「復原：…」連結。
+- 內容：`SheetHeader`（標題「重新命名說話者」，說明「整場逐字稿和之後的會議紀錄都會用這個名字。」，自動帶入時前面加「這個名字是拾音認出聲音後自動帶入的。」）、名字（人物 typeahead，見下）、`LearnVoiceToggle`（可以學聲音、名字不是預設時）；左下「不是他」（自動帶入時）、「合併到」（`MenuPillButton`，子選單不加「…」）；右下「取消」「儲存」（空白、沒改時停用）；有可以復原的調整時，說明下面一行「復原：…」連結。
+- 名字欄（R160.2）：來源只有 `people`（`peopleSummaries`）。聚焦列出全部人物；打字後 `SpeakerRename.peopleSuggestions` 依去頭尾空白的子字串、不分大小寫過濾，照名字不分大小寫排序。每一列小 `PersonAvatar`（18 pt）加名字。點選填入 canonical `people.name`，不自動儲存。列表展開時 ↑↓ 亮選、Return 填入亮選的人（沒亮選時 Return 仍是儲存）、Esc 只收合列表。列表最高約 6 列，其餘捲動。`people` 為空時只有輸入框。說明、`LearnVoiceToggle`、不是他、合併到、復原、canSave、寬度 480 不變。
 - 逐字稿點名字時記住點的是哪一段（「用這段聲音認得他」用那一段，R130.1）：`renamingSpeaker` 帶 `segment`。
 
 ### 135.3 移到垃圾桶不確認
