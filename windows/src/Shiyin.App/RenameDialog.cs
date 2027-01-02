@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Shiyin.Data;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Services;
@@ -121,7 +122,9 @@ public static partial class Dialogs
             sheet.Close();
         }
         var hint = Sheet.Subtitle("");
+        var people = host.Db.PeopleOverview();
         var box = Sheet.TextField(current, L.T("例如：小明"));
+        var typeahead = new SpeakerNameTypeahead(box, people);
         var learn = new Views.LearnVoiceToggle(voice);
         var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary);
         bool Shown() => learn.IsShown(box.Text);
@@ -144,7 +147,7 @@ public static partial class Dialogs
         box.TextChanged += (_, _) => Update();
         learn.Box.Checked += (_, _) => Update();
         learn.Box.Unchecked += (_, _) => Update();
-        var fields = Ui.Column(10, box, learn.View);
+        var fields = Ui.Column(10, box, typeahead.List, learn.View);
         if (detail.SpeakerUndoLabel is { } undo)
         {
             var text = L.F("復原：%@", undo);
@@ -177,17 +180,164 @@ public static partial class Dialogs
             AutomationProperties.SetName(merge, L.T("合併到"));
             left.Children.Add(merge);
         }
-        sheet.Form.Children.Add(Sheet.Header(heading, sheet.Cancel, hint));
+        // ✕ 和「取消」直接關掉彈窗；Esc 才先收合建議列表（sheet.Escape）
+        sheet.Form.Children.Add(Sheet.Header(heading, sheet.Close, hint));
         sheet.Form.Children.Add(fields);
-        sheet.Form.Children.Add(Sheet.Buttons(left.Children.Count > 0 ? left : null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), save));
+        sheet.Form.Children.Add(Sheet.Buttons(left.Children.Count > 0 ? left : null, Sheet.Pill(L.T("取消"), click: sheet.Close), save));
+        void SyncKeys()
+        {
+            sheet.Submit = () =>
+            {
+                if (typeahead.TryApplyHighlighted()) return;
+                Save();
+            };
+            sheet.Escape = typeahead.ListOpen ? typeahead.Collapse : null;
+        }
+        typeahead.Changed += SyncKeys;
         sheet.Submit = Save;
         sheet.Primary = save;
         sheet.Focus = box;
+        SyncKeys();
         Update();
         RenamingSpeaker = idx;
         try { await sheet.Show(); }
         finally { RenamingSpeaker = null; }
         after?.Invoke();
+    }
+
+    /// <summary>
+    /// 重新命名說話者的人物建議（R160.2，同 Mac 的 RenameSpeakerSheet）：聚焦列出 people，打字後過濾；
+    /// 點選填入 canonical 名字、不儲存。↑↓ 亮選、Enter 填入、Esc 只收合列表
+    /// </summary>
+    sealed class SpeakerNameTypeahead
+    {
+        readonly TextBox box;
+        readonly IReadOnlyList<SpeakerPersonSuggestion> people;
+        readonly StackPanel rows = new() { Spacing = 2 };
+        readonly ScrollViewer scroll;
+        List<SpeakerPersonSuggestion> shown = [];
+        int highlighted = -1;
+        bool showAllOnFocus = true;
+        bool applyingPick;
+        bool keepListClosed;
+        /// 剛點選填入的名字：TextChanged 可能在 Pick 返回後才發，那時不能把列表再打開
+        string? pickedName;
+
+        public Border List { get; }
+        public bool ListOpen => List.Visibility == Visibility.Visible;
+        public event Action? Changed;
+
+        /// <param name="box">名字輸入框</param>
+        /// <param name="people">認識的人（頭像、isMe 用）；空時不出列表</param>
+        public SpeakerNameTypeahead(TextBox box, IReadOnlyList<PersonOverview> people)
+        {
+            this.box = box;
+            this.people = people.Select(p => new SpeakerPersonSuggestion(p.Id, p.Name, p.IsMe)).ToList();
+            scroll = new ScrollViewer
+            {
+                Content = rows, MaxHeight = 196, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            List = new Border
+            {
+                Child = scroll, Padding = new Thickness(6), CornerRadius = new CornerRadius(8),
+                Background = SidebarLook.Gray(0.04), Visibility = Visibility.Collapsed,
+            };
+            box.GotFocus += (_, _) =>
+            {
+                if (keepListClosed) { keepListClosed = false; return; }
+                showAllOnFocus = true;
+                highlighted = -1;
+                Refresh();
+            };
+            box.TextChanged += (_, _) =>
+            {
+                // 點選會改名字；WinUI 的 TextChanged 可能在 Pick 返回後才發（同 Mac 的 onChange）
+                if (applyingPick || pickedName == box.Text)
+                {
+                    applyingPick = false;
+                    pickedName = null;
+                    return;
+                }
+                pickedName = null;
+                showAllOnFocus = false;
+                highlighted = -1;
+                Refresh();
+            };
+            box.PreviewKeyDown += (_, e) =>
+            {
+                if (!ListOpen) return;
+                if (e.Key == Windows.System.VirtualKey.Down) { Move(1); e.Handled = true; }
+                else if (e.Key == Windows.System.VirtualKey.Up) { Move(-1); e.Handled = true; }
+            };
+        }
+
+        /// <summary>列表有亮選時填入那一列。回傳有填入 true，否則 false（交給儲存）</summary>
+        public bool TryApplyHighlighted()
+        {
+            if (!ListOpen || highlighted < 0 || highlighted >= shown.Count) return false;
+            Pick(shown[highlighted]);
+            return true;
+        }
+
+        /// <summary>收合建議列表、清掉亮選，觸發 Changed 讓 Esc／快捷鍵更新</summary>
+        public void Collapse()
+        {
+            highlighted = -1;
+            List.Visibility = Visibility.Collapsed;
+            Changed?.Invoke();
+        }
+
+        /// <summary>依框裡的字或聚焦狀態重畫建議列；沒人物或沒符合的就收合</summary>
+        void Refresh()
+        {
+            if (people.Count == 0) { Collapse(); return; }
+            shown = Renaming.SpeakerPeopleSuggestions(people, showAllOnFocus ? "" : box.Text);
+            rows.Children.Clear();
+            if (shown.Count == 0) { Collapse(); return; }
+            for (var i = 0; i < shown.Count; i++)
+            {
+                var person = shown[i];
+                var row = new Button
+                {
+                    Content = Ui.Row(8, Ui.Avatar(person.Name, Ui.Person(person.Name), 18, person.IsMe), Ui.Text(person.Name, 13, wrap: false)),
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(8, 5, 8, 5), Background = i == highlighted ? SidebarLook.Gray(0.08) : SidebarLook.Gray(0),
+                    BorderThickness = new Thickness(0),
+                };
+                AutomationProperties.SetName(row, person.Name);
+                var picked = person;
+                row.Click += (_, _) => Pick(picked);
+                rows.Children.Add(row);
+            }
+            List.Visibility = Visibility.Visible;
+            Changed?.Invoke();
+        }
+
+        /// <param name="delta">-1 上、1 下；移動亮選並捲到看得到</param>
+        void Move(int delta)
+        {
+            if (shown.Count == 0) return;
+            highlighted = highlighted < 0 ? (delta > 0 ? 0 : shown.Count - 1) : Math.Clamp(highlighted + delta, 0, shown.Count - 1);
+            Refresh();
+            if (rows.Children.ElementAtOrDefault(highlighted) is FrameworkElement row)
+                row.StartBringIntoView();
+        }
+
+        /// <param name="person">選中的認識的人；填入 canonical 名字、收合列表，不儲存</param>
+        void Pick(SpeakerPersonSuggestion person)
+        {
+            applyingPick = true;
+            pickedName = person.Name;
+            box.Text = person.Name;
+            showAllOnFocus = false;
+            Collapse();
+            keepListClosed = true;
+            box.Focus(FocusState.Programmatic);
+            box.Select(person.Name.Length, 0);
+            // TextChanged 可能晚一拍；旗標留到下一輪，同 Mac 的 DispatchQueue.main.async
+            box.DispatcherQueue.TryEnqueue(() => applyingPick = false);
+        }
     }
 
     static string RenameTitle(RenameTarget target) => target switch

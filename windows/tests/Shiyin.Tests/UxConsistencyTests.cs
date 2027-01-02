@@ -39,6 +39,22 @@ public sealed class UxConsistencyTests : IDisposable
     }
 
     [Fact]
+    public void SpeakerRenamePeopleSuggestionsFilterAndSort()
+    {
+        // R160.2：沒打字列出全部、照名字不分大小寫；打字後去頭尾空白、子字串、大小寫不分（同 Mac 的 SpeakerRename.peopleSuggestions）
+        SpeakerPersonSuggestion[] people = [new(3, "陳美玲"), new(1, "王小明"), new(4, "Amy"), new(2, "bob"), new(5, "Alice")];
+        Assert.Equal(["Alice", "Amy", "bob", "王小明", "陳美玲"], Renaming.SpeakerPeopleSuggestions(people, "").Select(p => p.Name));
+        Assert.Equal(["Alice", "Amy", "bob", "王小明", "陳美玲"], Renaming.SpeakerPeopleSuggestions(people, "   ").Select(p => p.Name));
+        Assert.Equal(["Alice"], Renaming.SpeakerPeopleSuggestions(people, "  ALI  ").Select(p => p.Name));
+        Assert.Equal(["王小明"], Renaming.SpeakerPeopleSuggestions(people, "明").Select(p => p.Name));
+        Assert.Equal(["陳美玲"], Renaming.SpeakerPeopleSuggestions(people, "美").Select(p => p.Name));
+        Assert.Equal(["Alice", "Amy"], Renaming.SpeakerPeopleSuggestions(people, "a").Select(p => p.Name));
+        Assert.Empty(Renaming.SpeakerPeopleSuggestions(people, "xyz"));
+        Assert.Empty(Renaming.SpeakerPeopleSuggestions([], ""));
+        Assert.Empty(Renaming.SpeakerPeopleSuggestions([], "王"));
+    }
+
+    [Fact]
     public void SpeakerRenameHintMatchesMac()
     {
         // 字同 Mac 的 RenameSpeakerSheet.hint

@@ -30,6 +30,9 @@ public abstract record RenameTarget
     };
 }
 
+/// <summary>重新命名說話者建議列表裡的認識的人</summary>
+public sealed record SpeakerPersonSuggestion(long Id, string Name, bool IsMe = false);
+
 /// <summary>重新命名的規則（同 Mac 的 renameConflict、RenameSheet 的 canSave）：純函式，畫面和測試共用</summary>
 public static class Renaming
 {
@@ -50,6 +53,24 @@ public static class Renaming
     {
         var trimmed = name.Trim();
         return trimmed.Length > 0 && (trimmed != current || (learnShown && learn != previousLearn));
+    }
+
+    /// <summary>
+    /// 重新命名說話者的人物建議（R160.2，同 Mac 的 SpeakerRename.peopleSuggestions）：只看 people。
+    /// 回傳照名字不分大小寫排序、同名字時 Id 小的在前
+    /// </summary>
+    /// <param name="people">認識的人</param>
+    /// <param name="query">去頭尾空白後用來過濾的子字串；空的列出全部，否則名字含子字串、不分大小寫</param>
+    public static List<SpeakerPersonSuggestion> SpeakerPeopleSuggestions(IEnumerable<SpeakerPersonSuggestion> people, string query)
+    {
+        var needle = query.Trim();
+        var matched = needle.Length == 0
+            ? people
+            : people.Where(p => p.Name.Contains(needle, StringComparison.OrdinalIgnoreCase));
+        return matched
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Id)
+            .ToList();
     }
 
     /// <summary>
